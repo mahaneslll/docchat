@@ -1,0 +1,1593 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<meta name="theme-color" id="themeColor" content="#faf9f5" />
+<meta name="description" content="DocChat — a clean, local-first RAG chatbot. Upload documents and ask questions with cited sources." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90' fill='%23c96442'%3E%E2%9C%B3%3C/text%3E%3C/svg%3E" />
+<title>DocChat — Chat with your documents</title>
+<script>
+/* Resolve the theme before first paint so there is no flash.
+   Preference: "system" (default, follows the device) | "light" | "dark". */
+(function () {
+  var pref = "system";
+  try {
+    var saved = localStorage.getItem("docchat_theme");
+    if (saved === "light" || saved === "dark" || saved === "system") pref = saved;
+  } catch (e) { /* storage unavailable: stay on system */ }
+  var dark = pref === "dark" ||
+    (pref === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.setAttribute("data-theme-pref", pref);
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  :root{
+    color-scheme:light;
+    --bg:#faf9f5; --sidebar:#f0eee6; --sidebar-hover:#e7e3d6;
+    --card:#ffffff; --card-hover:#fffdf8; --tint:#fffaf7;
+    --ink:#2b2926; --muted:#75726b; --faint:#a39e93;
+    --line:#e6e1d3; --line-soft:#ede9dd; --line-strong:#d5cdb6;
+    --accent:#c96442; --accent-hover:#b55736; --accent-ink:#b55736; --accent-soft:#f7e8e1;
+    --accent-btn:#c96442; --accent-btn-hover:#b55736; --on-accent:#ffffff;
+    --user-bubble:#f0eee6; --danger:#b3402e; --danger-bg:#b3402e; --ok:#7d9b6a;
+    --code-bg:#2e2b26; --code-ink:#f2ede1; --cite-hover:#f2d7c9;
+    --error-bg:#fdf1ee; --error-line:#f0d3cb; --error-ink:#8c3a2a;
+    --drop-bg:rgba(250,249,245,.92); --scrim:rgba(43,38,30,.42);
+    --toast-bg:#2e2b26; --toast-ink:#f5f1e8;
+    --scrollbar:#d8d2c2;
+    --radius:14px;
+    --shadow:0 1px 2px rgba(60,50,30,.05),0 8px 28px rgba(60,50,30,.07);
+    --shadow-focus:0 1px 2px rgba(60,50,30,.05),0 10px 34px rgba(60,50,30,.1);
+    --shadow-active:0 1px 3px rgba(60,50,30,.08);
+    --shadow-modal:0 24px 64px rgba(40,32,18,.25);
+    --shadow-toast:0 12px 32px rgba(40,32,18,.3);
+    --shadow-drawer:0 0 48px rgba(40,32,18,.18);
+    --serif:Georgia,"Times New Roman",serif;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  }
+  :root[data-theme="dark"]{
+    color-scheme:dark;
+    --bg:#262624; --sidebar:#1f1e1c; --sidebar-hover:#2c2b28;
+    --card:#30302e; --card-hover:#353532; --tint:#38302a;
+    --ink:#f2f0e9; --muted:#b8b5aa; --faint:#9c998e;
+    --line:#3d3c38; --line-soft:#33322f; --line-strong:#55534c;
+    --accent:#d97757; --accent-hover:#e08a6d; --accent-ink:#eda284; --accent-soft:#3d2b23;
+    --accent-btn:#bf5f3d; --accent-btn-hover:#cd6c48; --on-accent:#ffffff;
+    --user-bubble:#393937; --danger:#e08a75; --danger-bg:#b3402e; --ok:#9dbb86;
+    --code-bg:#1b1a18; --code-ink:#ece7da; --cite-hover:#4a3428;
+    --error-bg:#3a2622; --error-line:#5a3830; --error-ink:#f0b8a8;
+    --drop-bg:rgba(38,38,36,.93); --scrim:rgba(0,0,0,.55);
+    --toast-bg:#ece9df; --toast-ink:#2b2926;
+    --scrollbar:#4a4842;
+    --shadow:0 1px 2px rgba(0,0,0,.25),0 8px 28px rgba(0,0,0,.35);
+    --shadow-focus:0 1px 2px rgba(0,0,0,.25),0 10px 34px rgba(0,0,0,.45);
+    --shadow-active:0 1px 3px rgba(0,0,0,.3);
+    --shadow-modal:0 24px 64px rgba(0,0,0,.5);
+    --shadow-toast:0 12px 32px rgba(0,0,0,.45);
+    --shadow-drawer:0 0 48px rgba(0,0,0,.5);
+  }
+  @media (prefers-reduced-motion:no-preference){
+    body,.sidebar,.composer,.modal,.chip,.model-badge,.theme-btn,.source,.doc-actions button{
+      transition:background-color .25s ease,border-color .25s ease,color .25s ease,box-shadow .25s ease;
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);
+    font-size:15.5px;line-height:1.75;-webkit-font-smoothing:antialiased;
+    overflow:hidden;
+  }
+  button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+  button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{
+    outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+  ::selection{background:var(--accent-soft)}
+  svg.ic{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+  .app{display:flex;height:100dvh}
+
+  /* ---------- Sidebar ---------- */
+  .sidebar{
+    width:288px;flex:none;background:var(--sidebar);border-inline-end:1px solid var(--line-soft);
+    display:flex;flex-direction:column;padding:16px 12px 12px;gap:4px;z-index:40;
+  }
+  .brand{display:flex;align-items:center;gap:9px;padding:2px 10px 14px}
+  .brand .mark{color:var(--accent);display:grid;place-items:center}
+  .brand .mark svg{width:26px;height:26px}
+  .brand h1{font-family:var(--serif);font-size:21px;font-weight:600;margin:0;letter-spacing:.2px}
+  .brand .tag{font-size:11.5px;color:var(--muted);margin-inline-start:auto;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:1px 9px;line-height:1.9}
+  .new-chat{
+    display:flex;align-items:center;gap:9px;width:100%;min-height:42px;padding:8px 12px;
+    border-radius:10px;font-size:14.5px;font-weight:600;color:var(--accent);
+    transition:background .15s;
+  }
+  .new-chat:hover{background:var(--accent-soft)}
+  .side-scroll{flex:1;overflow-y:auto;overscroll-behavior:contain;padding-bottom:8px;scrollbar-width:thin;scrollbar-color:var(--scrollbar) transparent}
+  .side-label{font-size:11.5px;font-weight:600;color:var(--faint);padding:16px 10px 6px;display:flex;align-items:center;gap:6px}
+  .side-label .count{background:var(--card);border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:0 7px;font-size:11px;line-height:1.8}
+  .side-item{
+    display:flex;align-items:center;gap:8px;width:100%;min-height:38px;padding:6px 10px;
+    border-radius:9px;font-size:14px;text-align:start;color:var(--ink);transition:background .15s;
+  }
+  .side-item:hover{background:var(--sidebar-hover)}
+  .side-item.active{background:var(--card);box-shadow:var(--shadow-active)}
+  .side-item .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .side-item .meta{display:block;font-size:11.5px;color:var(--faint);line-height:1.5}
+  .side-item .del{
+    flex:none;width:30px;height:30px;display:grid;place-items:center;border-radius:7px;
+    color:var(--faint);opacity:.45;transition:opacity .15s,background .15s,color .15s;
+  }
+  .side-item:hover .del,.side-item:focus-within .del{opacity:1}
+  .side-item .del:hover{background:var(--card);color:var(--danger)}
+  @media (hover:none){.side-item .del{opacity:.55}}
+  .side-empty{font-size:13px;color:var(--faint);padding:2px 10px 6px;line-height:1.8}
+  .doc-actions{display:flex;gap:6px;padding:0 2px}
+  .doc-actions button{
+    flex:1;display:flex;align-items:center;justify-content:center;gap:6px;min-height:38px;
+    background:var(--card);border:1px solid var(--line);border-radius:9px;font-size:13px;font-weight:500;
+    transition:border-color .15s,background .15s;
+  }
+  .doc-actions button:hover{border-color:var(--line-strong);background:var(--card-hover)}
+  .doc-actions svg.ic{width:15px;height:15px;color:var(--accent)}
+  .side-foot{border-top:1px solid var(--line-soft);padding-top:8px;display:flex;flex-direction:column;gap:2px}
+  .foot-btn{display:flex;align-items:center;gap:9px;min-height:38px;padding:6px 10px;border-radius:9px;font-size:13.5px;color:var(--muted);text-align:start;width:100%;transition:background .15s,color .15s}
+  .foot-btn:hover{background:var(--sidebar-hover);color:var(--ink)}
+  .foot-btn svg.ic{width:16px;height:16px}
+  .foot-btn .grow{flex:1}
+  .foot-btn .val{font-size:12px;color:var(--faint)}
+  .backdrop{display:none}
+
+  /* ---------- Main ---------- */
+  .main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+  .topbar{
+    display:flex;align-items:center;gap:10px;padding:10px 18px;min-height:54px;
+    border-bottom:1px solid transparent;
+  }
+  .menu-btn{display:none;width:40px;height:40px;place-items:center;border-radius:9px;color:var(--muted)}
+  .menu-btn:hover{background:var(--sidebar)}
+  .topbar .conv-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;color:var(--muted);font-weight:500}
+  .model-badge{
+    display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);
+    border:1px solid var(--line);background:var(--card);border-radius:999px;padding:4px 12px;min-height:32px;
+  }
+  .model-badge .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none}
+  .model-badge:hover{border-color:var(--line-strong)}
+  .theme-btn{
+    display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);
+    border:1px solid var(--line);background:var(--card);border-radius:999px;
+    padding:4px 12px;min-height:36px;flex:none;
+  }
+  .theme-btn:hover{border-color:var(--line-strong);color:var(--ink)}
+  .theme-btn svg.ic{width:16px;height:16px}
+  .segmented{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .segmented button{
+    display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;
+    border:1px solid var(--line);border-radius:11px;font-size:13.5px;font-weight:500;color:var(--muted);
+    transition:border-color .15s,background .15s,color .15s;
+  }
+  .segmented button svg.ic{width:16px;height:16px}
+  .segmented button:hover{border-color:var(--line-strong);color:var(--ink)}
+  .segmented button.sel{border-color:var(--accent);background:var(--tint);color:var(--ink);box-shadow:0 0 0 1px var(--accent)}
+  .settings-label{font-size:13px;font-weight:600;margin:0 0 8px}
+
+  .scroll{flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--scrollbar) transparent}
+  .column{max-width:768px;margin:0 auto;padding:8px 22px 28px;width:100%}
+
+  /* Empty state */
+  .empty{padding:9vh 4px 0;text-align:center}
+  .empty .spark{color:var(--accent);display:flex;justify-content:center;margin-bottom:18px}
+  .empty .spark svg{width:42px;height:42px}
+  .empty h2{font-family:var(--serif);font-weight:500;font-size:clamp(27px,4.6vw,38px);line-height:1.45;margin:0 0 10px}
+  .empty p{color:var(--muted);margin:0 auto;max-width:520px;font-size:15px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:26px}
+  .chip{
+    border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 16px;
+    font-size:13.5px;color:var(--ink);min-height:40px;transition:border-color .15s,background .15s,transform .15s;
+  }
+  .chip:hover{border-color:var(--accent);background:var(--tint)}
+  .how{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:38px}
+  .how div{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);background:var(--sidebar);border-radius:999px;padding:6px 14px}
+  .how svg.ic{width:15px;height:15px;color:var(--accent)}
+  .how b{color:var(--ink);font-weight:600}
+
+  /* Messages */
+  .msg{margin:26px 0}
+  .msg.user{display:flex;justify-content:flex-end}
+  .msg.user .bubble{
+    background:var(--user-bubble);border-radius:18px;padding:10px 17px;max-width:82%;
+    white-space:pre-wrap;word-break:break-word;
+  }
+  .msg.assistant{display:flex;gap:13px}
+  .msg.assistant .avatar{flex:none;width:28px;height:28px;color:var(--accent);display:grid;place-items:center;margin-top:3px}
+  .msg.assistant .avatar svg{width:22px;height:22px}
+  .msg.assistant .body{flex:1;min-width:0}
+  .md{word-break:break-word}
+  .md>*:first-child{margin-top:0}
+  .md>*:last-child{margin-bottom:0}
+  .md p{margin:.55em 0}
+  .md h1,.md h2,.md h3,.md h4{font-size:1.08em;font-weight:700;margin:1em 0 .4em;line-height:1.6}
+  .md ul,.md ol{margin:.5em 0;padding-inline-start:1.5em}
+  .md li{margin:.25em 0}
+  .md code{background:var(--sidebar);border:1px solid var(--line-soft);border-radius:6px;padding:1px 6px;font-size:.88em;font-family:ui-monospace,Menlo,Consolas,monospace;direction:ltr;unicode-bidi:embed}
+  .md pre{background:var(--code-bg);color:var(--code-ink);border:1px solid var(--line-soft);border-radius:12px;padding:14px 16px;overflow-x:auto;direction:ltr;text-align:left}
+  .md pre code{background:none;border:none;color:inherit;padding:0}
+  .md blockquote{border-inline-start:3px solid var(--line);margin:.6em 0;padding:.1em 14px;color:var(--muted)}
+  .md a{color:var(--accent);text-decoration:none;border-bottom:1px solid var(--accent-soft)}
+  .md a:hover{border-bottom-color:var(--accent)}
+  .md table{border-collapse:collapse;margin:.7em 0;font-size:.93em;display:block;overflow-x:auto}
+  .md th,.md td{border:1px solid var(--line);padding:6px 12px;text-align:start}
+  .md th{background:var(--sidebar)}
+  .md hr{border:none;border-top:1px solid var(--line);margin:1em 0}
+  .cite{
+    display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 4px;margin:0 2px;
+    background:var(--accent-soft);color:var(--accent-ink);border-radius:6px;
+    font-size:11.5px;font-weight:700;vertical-align:super;line-height:1;transition:background .15s;
+  }
+  .cite:hover{background:var(--cite-hover)}
+  .msg-actions{display:flex;gap:2px;margin-top:8px}
+  .msg-actions button{
+    display:flex;align-items:center;gap:5px;min-height:34px;padding:4px 9px;border-radius:8px;
+    font-size:12.5px;color:var(--faint);transition:background .15s,color .15s;
+  }
+  .msg-actions button:hover{background:var(--sidebar);color:var(--ink)}
+  .msg-actions svg.ic{width:14px;height:14px}
+
+  .sources{margin-top:14px;border-top:1px dashed var(--line);padding-top:10px}
+  .sources .s-label{font-size:12px;font-weight:600;color:var(--faint);margin-bottom:6px;display:flex;align-items:center;gap:6px}
+  .sources .s-label svg.ic{width:13px;height:13px}
+  .source{border:1px solid var(--line-soft);background:var(--card);border-radius:10px;margin-bottom:6px;overflow:hidden;transition:border-color .2s,box-shadow .2s}
+  .source.flash{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  .source summary{
+    display:flex;align-items:center;gap:8px;padding:7px 12px;min-height:38px;cursor:pointer;
+    font-size:13px;list-style:none;
+  }
+  .source summary::-webkit-details-marker{display:none}
+  .source summary .n{background:var(--accent-soft);color:var(--accent-ink);font-weight:700;font-size:11.5px;border-radius:6px;min-width:19px;height:19px;display:grid;place-items:center;padding:0 4px;flex:none}
+  .source summary .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+  .source summary .score{font-size:11.5px;color:var(--faint);flex:none}
+  .source summary .chev{color:var(--faint);transition:transform .2s;flex:none;display:grid;place-items:center}
+  .source[open ] summary .chev{transform:rotate(180deg)}
+  .source .snippet{padding:2px 14px 12px;font-size:13.5px;color:var(--muted);white-space:pre-wrap;word-break:break-word;line-height:1.85}
+
+  .thinking{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:14px;padding-top:4px}
+  .dots{display:inline-flex;gap:4px}
+  .dots i{width:6px;height:6px;border-radius:50%;background:var(--accent);opacity:.35;animation:pulse 1.2s infinite}
+  .dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+  @keyframes pulse{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-2px)}}
+  @media (prefers-reduced-motion:reduce){.dots i{animation:none;opacity:.7}}
+  .error-box{
+    background:var(--error-bg);border:1px solid var(--error-line);color:var(--error-ink);border-radius:12px;
+    padding:12px 16px;font-size:14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  }
+  .error-box .grow{flex:1;min-width:200px}
+  .retry-btn{background:var(--accent-btn);color:var(--on-accent);border-radius:9px;padding:7px 16px;font-size:13.5px;font-weight:600;min-height:38px}
+  .retry-btn:hover{background:var(--accent-btn-hover)}
+
+  /* Composer */
+  .composer-wrap{padding:6px 22px calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  .composer{
+    max-width:768px;margin:0 auto;background:var(--card);border:1px solid var(--line);
+    border-radius:24px;box-shadow:var(--shadow);padding:8px 10px 6px;
+    transition:border-color .15s,box-shadow .15s;
+  }
+  .composer:focus-within{border-color:var(--line-strong);box-shadow:var(--shadow-focus)}
+  .composer textarea{
+    width:100%;border:none;resize:none;background:none;font-family:inherit;font-size:16px;
+    line-height:1.7;color:var(--ink);padding:4px 8px;max-height:180px;outline:none;
+  }
+  .composer textarea::placeholder{color:var(--faint)}
+  .composer-row{display:flex;align-items:center;gap:4px}
+  .icon-btn{width:38px;height:38px;display:grid;place-items:center;border-radius:50%;color:var(--muted);transition:background .15s,color .15s;flex:none}
+  .icon-btn:hover{background:var(--sidebar);color:var(--ink)}
+  .composer-hint{flex:1;font-size:12px;color:var(--faint);padding-inline-start:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .send-btn{
+    width:38px;height:38px;border-radius:50%;background:var(--accent-btn);color:var(--on-accent);
+    display:grid;place-items:center;flex:none;transition:background .15s,opacity .15s,transform .15s;
+  }
+  .send-btn:hover{background:var(--accent-btn-hover)}
+  .send-btn:disabled{opacity:.35;cursor:default}
+  .send-btn svg{width:18px;height:18px}
+  .privacy{
+    max-width:768px;margin:9px auto 0;text-align:center;font-size:12px;color:var(--faint);line-height:1.8;padding:0 8px;
+  }
+
+  /* Drop overlay */
+  .drop-overlay{
+    position:fixed;inset:0;background:var(--drop-bg);z-index:80;display:none;
+    place-items:center;border:2px dashed var(--accent);margin:14px;border-radius:24px;pointer-events:none;
+  }
+  .drop-overlay.on{display:grid}
+  .drop-overlay div{text-align:center;color:var(--accent-hover);font-size:19px;font-weight:600}
+  .drop-overlay svg{width:44px;height:44px;margin:0 auto 10px;display:block}
+
+  /* Modals */
+  .modal-bg{position:fixed;inset:0;background:var(--scrim);z-index:90;display:none;place-items:center;padding:18px}
+  .modal-bg.on{display:grid}
+  .modal{
+    background:var(--card);border:1px solid var(--line-soft);border-radius:20px;box-shadow:var(--shadow-modal);
+    width:100%;max-width:520px;max-height:88dvh;overflow-y:auto;padding:24px;
+  }
+  .modal h3{margin:0 0 4px;font-size:18px;font-weight:700}
+  .modal .sub{color:var(--muted);font-size:13.5px;margin:0 0 18px;line-height:1.85}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+  .field input,.field select,.field textarea{
+    width:100%;border:1px solid var(--line);border-radius:11px;padding:10px 13px;
+    font-family:inherit;font-size:15px;background:var(--bg);color:var(--ink);outline:none;
+  }
+  .field textarea{min-height:150px;resize:vertical;line-height:1.8}
+  .field input:focus,.field select:focus,.field textarea:focus{border-color:var(--accent);background:var(--card)}
+  .field .note{font-size:12px;color:var(--faint);margin-top:5px;line-height:1.8}
+  .modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}
+  .btn{border-radius:11px;padding:9px 20px;font-size:14px;font-weight:600;min-height:42px;transition:background .15s}
+  .btn.primary{background:var(--accent-btn);color:var(--on-accent)}
+  .btn.primary:hover{background:var(--accent-btn-hover)}
+  .btn.ghost{border:1px solid var(--line);color:var(--muted)}
+  .btn.ghost:hover{background:var(--sidebar);color:var(--ink)}
+  .btn.danger{background:var(--danger-bg);color:var(--on-accent)}
+  .provider-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .provider-card{
+    border:1px solid var(--line);border-radius:13px;padding:12px 14px;text-align:start;
+    transition:border-color .15s,background .15s;min-height:64px;
+  }
+  .provider-card:hover{border-color:var(--line-strong)}
+  .provider-card.sel{border-color:var(--accent);background:var(--tint);box-shadow:0 0 0 1px var(--accent)}
+  .provider-card b{display:block;font-size:14px}
+  .provider-card span{font-size:12px;color:var(--muted);line-height:1.7;display:block}
+  .settings-foot{border-top:1px solid var(--line-soft);margin-top:20px;padding-top:14px;font-size:12.5px;color:var(--faint);line-height:1.9}
+  .settings-foot button{color:var(--accent);font-weight:600;font-size:12.5px;padding:4px 2px;min-height:32px}
+  .settings-foot button:hover{text-decoration:underline}
+
+  .toast{
+    position:fixed;bottom:calc(24px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    inset-inline-start:50%;transform:translateX(-50%) translateY(16px);
+    background:var(--toast-bg);color:var(--toast-ink);border-radius:12px;padding:11px 20px;font-size:13.5px;
+    box-shadow:var(--shadow-toast);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:120;
+    max-width:min(92vw,480px);text-align:center;line-height:1.8;
+  }
+  .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  @media (max-width:820px){
+    .sidebar{
+      position:fixed;top:0;bottom:0;inset-inline-start:0;display:none;
+      box-shadow:var(--shadow-drawer);
+      padding-top:calc(16px + env(safe-area-inset-top,0px));
+    }
+    .sidebar.open{display:flex;animation:drawerIn .28s ease}
+    @keyframes drawerIn{from{transform:translateX(-105%)}to{transform:translateX(0)}}
+    @media (prefers-reduced-motion:reduce){.sidebar.open{animation:none}}
+    .backdrop{display:block;position:fixed;inset:0;background:var(--scrim);z-index:35;opacity:0;pointer-events:none;transition:opacity .28s}
+    .backdrop.on{opacity:1;pointer-events:auto}
+    .menu-btn{display:grid}
+    .column{padding-inline:16px}
+    .composer-wrap{padding-inline:12px}
+    .msg.user .bubble{max-width:92%}
+    .empty{padding-top:5vh}
+    .provider-grid{grid-template-columns:1fr}
+    .composer-hint{display:none}
+    .theme-btn{padding:4px 10px}
+    .theme-btn .theme-label{display:none}
+    .topbar{padding-inline:12px;gap:8px}
+    .model-badge{max-width:56vw;flex:none}
+    .model-badge span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="backdrop" id="backdrop"></div>
+
+  <aside class="sidebar" id="sidebar" aria-label="Sidebar">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 1.5c.9 5.6 2.2 8.4 4.1 10.4-1.9-2-4.7-3.3-10.3-4.2 5.6-.9 8.4-2.2 10.4-4.1-2 1.9-3.3 4.7-4.2 10.3-.9-5.6-2.2-8.4-4.1-10.4 1.9 2 4.7 3.3 10.3 4.2-5.6.9-8.4 2.2-10.4 4.1 2-1.9 3.3-4.7 4.2-10.3z" transform="rotate(20 12 12)"/></svg></span>
+      <h1>DocChat</h1>
+    </div>
+
+    <button class="new-chat" id="newChatBtn">
+      <svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      <span data-i18n="newChat">New chat</span>
+    </button>
+
+    <div class="side-scroll">
+      <div class="side-label"><span data-i18n="conversations">Conversations</span></div>
+      <div id="convList"></div>
+
+      <div class="side-label"><span data-i18n="documents">Documents</span><span class="count" id="docCount">0</span></div>
+      <div class="doc-actions">
+        <button id="uploadBtn">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M12 16V4m0 0 4 4m-4-4L8 8"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+          <span data-i18n="upload">Upload file</span>
+        </button>
+        <button id="pasteBtn">
+          <svg class="ic" viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9.5 11h5M9.5 15h5"/></svg>
+          <span data-i18n="pasteText">Paste text</span>
+        </button>
+      </div>
+      <div id="docList" style="margin-top:6px"></div>
+    </div>
+
+    <div class="side-foot">
+      <button class="foot-btn" id="settingsBtn">
+        <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19 12a7 7 0 0 0-.14-1.4l2-1.55-2-3.46-2.36.95A7 7 0 0 0 14.1 5.1L13.72 2.6h-3.44L9.9 5.1a7 7 0 0 0-2.4 1.44l-2.36-.95-2 3.46 2 1.55a7 7 0 0 0 0 2.8l-2 1.55 2 3.46 2.36-.95a7 7 0 0 0 2.4 1.44l.38 2.5h3.44l.38-2.5a7 7 0 0 0 2.4-1.44l2.36.95 2-3.46-2-1.55c.1-.46.14-.93.14-1.4z"/></svg>
+        <span class="grow" data-i18n="settings">Model settings</span>
+        <span class="val" id="providerVal"></span>
+      </button>
+      <button class="foot-btn" id="clearBtn">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13M10 11v6M14 11v6"/></svg>
+        <span class="grow" data-i18n="clearAll">Clear everything</span>
+      </button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <button class="menu-btn" id="menuBtn" aria-label="Menu">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <div class="conv-title" id="convTitle"></div>
+      <button class="theme-btn" id="themeBtn" aria-label="Theme">
+        <span id="themeIcon" aria-hidden="true" style="display:grid;place-items:center"></span>
+        <span class="theme-label" id="themeLabel"></span>
+      </button>
+      <button class="model-badge" id="modelBadge" title="">
+        <span class="dot"></span><span id="modelBadgeText"></span>
+      </button>
+    </div>
+
+    <div class="scroll" id="scroll">
+      <div class="column" id="column"></div>
+    </div>
+
+    <div class="composer-wrap">
+      <div class="composer">
+        <textarea id="input" rows="1" aria-label="Message"></textarea>
+        <div class="composer-row">
+          <button class="icon-btn" id="attachBtn" aria-label="Attach document">
+            <svg class="ic" viewBox="0 0 24 24"><path d="m20 12.5-8.2 8.2a5 5 0 0 1-7-7L13 5.5a3.4 3.4 0 0 1 4.8 4.8l-8 8a1.7 1.7 0 0 1-2.4-2.4l7.2-7.2"/></svg>
+          </button>
+          <span class="composer-hint" id="composerHint"></span>
+          <button class="send-btn" id="sendBtn" aria-label="Send" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></svg>
+          </button>
+        </div>
+      </div>
+      <p class="privacy" id="privacyNote"></p>
+    </div>
+  </main>
+</div>
+
+<input type="file" id="fileInput" multiple accept=".txt,.md,.markdown,.csv,.json,.pdf,text/plain,text/markdown,text/csv,application/json,application/pdf" hidden />
+
+<div class="drop-overlay" id="dropOverlay">
+  <div>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0 4 4m-4-4L8 8"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+    <span data-i18n="dropHere">Drop files here</span>
+  </div>
+</div>
+
+<!-- Paste modal -->
+<div class="modal-bg" id="pasteModal">
+  <div class="modal" role="dialog" aria-modal="true">
+    <h3 data-i18n="pasteTitle">Add text as a document</h3>
+    <p class="sub" data-i18n="pasteSub">Paste your text; DocChat chunks and indexes it on this device so you can ask questions about it.</p>
+    <div class="field">
+      <label for="pasteName" data-i18n="docName">Document name</label>
+      <input id="pasteName" type="text" />
+    </div>
+    <div class="field">
+      <label for="pasteText" data-i18n="docText">Document text</label>
+      <textarea id="pasteText"></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" data-close="pasteModal" data-i18n="cancel">Cancel</button>
+      <button class="btn primary" id="pasteSave" data-i18n="addDoc">Add document</button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings modal -->
+<div class="modal-bg" id="settingsModal">
+  <div class="modal" role="dialog" aria-modal="true">
+    <h3 data-i18n="settingsTitle">AI model</h3>
+    <p class="sub" data-i18n="settingsSub">By default DocChat uses a free, no-key service. If you have your own key, connect your provider instead; the key stays in this browser only.</p>
+    <p class="settings-label" data-i18n="appearance">Appearance</p>
+    <div class="segmented" id="themeSeg" role="group" aria-label="Appearance">
+      <button type="button" data-theme-pref="system">
+        <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg>
+        <span data-i18n="themeSystem">System</span>
+      </button>
+      <button type="button" data-theme-pref="light">
+        <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <span data-i18n="themeLight">Light</span>
+      </button>
+      <button type="button" data-theme-pref="dark">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/></svg>
+        <span data-i18n="themeDark">Dark</span>
+      </button>
+    </div>
+    <p class="settings-label" style="margin-top:20px" data-i18n="providerLabel">Provider</p>
+    <div class="provider-grid" id="providerGrid"></div>
+    <div id="keyFields" style="margin-top:16px">
+      <div class="field">
+        <label for="apiKey" data-i18n="apiKey">API key</label>
+        <input id="apiKey" type="password" dir="ltr" autocomplete="off" placeholder="sk-…" />
+        <div class="note" data-i18n="apiKeyNote">The key is stored only in this browser's localStorage and sent directly to that provider.</div>
+      </div>
+      <div class="field">
+        <label for="modelName" data-i18n="modelName">Model name</label>
+        <input id="modelName" type="text" dir="ltr" autocomplete="off" />
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" data-close="settingsModal" data-i18n="cancel">Cancel</button>
+      <button class="btn primary" id="settingsSave" data-i18n="save">Save</button>
+    </div>
+    <div class="settings-foot">
+      <span data-i18n="runNote">DocChat is a single HTML file: just open it, or publish it on GitHub Pages. No install, no server.</span>
+      <br /><button id="exportBtn" data-i18n="exportHtml">Download the single-file HTML</button>
+    </div>
+  </div>
+</div>
+
+<!-- Confirm modal -->
+<div class="modal-bg" id="confirmModal">
+  <div class="modal" role="dialog" aria-modal="true" style="max-width:420px">
+    <h3 id="confirmTitle"></h3>
+    <p class="sub" id="confirmText"></p>
+    <div class="modal-actions">
+      <button class="btn ghost" data-close="confirmModal" data-i18n="cancel">Cancel</button>
+      <button class="btn danger" id="confirmYes"></button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+<script>
+"use strict";
+/* ============================================================
+   DocChat — a clean, local-first RAG chatbot in one HTML file.
+   Documents are chunked and indexed (BM25) on this device in
+   IndexedDB. Only the question + retrieved passages are sent
+   to the AI provider you choose.
+   ============================================================ */
+
+var $ = function (s) { return document.querySelector(s); };
+var uid = function () { return Date.now().toString(36) + Math.random().toString(36).slice(2, 9); };
+var esc = function (s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+};
+
+/* ---------------- UI strings (English) ---------------- */
+var STRINGS = {
+    newChat: "New chat", conversations: "Conversations", documents: "Documents",
+    upload: "Upload file", pasteText: "Paste text", settings: "Model settings",
+clearAll: "Clear everything", dropHere: "Drop files here",
+    pasteTitle: "Add text as a document",
+    pasteSub: "Paste your text; DocChat chunks and indexes it on this device so you can ask questions about it.",
+    docName: "Document name", docText: "Document text", cancel: "Cancel", addDoc: "Add document",
+    settingsTitle: "AI model",
+    settingsSub: "By default DocChat uses a free, no-key service. If you have your own key, connect your provider instead; the key stays in this browser only.",
+    apiKey: "API key",
+    apiKeyNote: "The key is stored only in this browser's localStorage and sent directly to that provider.",
+    modelName: "Model name", save: "Save",
+    runNote: "DocChat is a single HTML file: just open it, or publish it on GitHub Pages. No install, no server.",
+    exportHtml: "Download the single-file HTML",
+    greeting: "Hi, what would you like to ask your documents?",
+    greetingSub: "Upload a document or paste some text; DocChat finds the most relevant passages and answers with citations.",
+    placeholder: "Ask your documents…",
+    hint: "Enter to send · Shift+Enter for a new line",
+    privacy: "Your documents stay on this device; only your question and the relevant passages are sent to the AI provider you chose.",
+    noConvs: "No conversations yet.", noDocs: "No documents yet. Upload a file or paste text.",
+    chunks: "chunks", sources: "Sources", copy: "Copy", copied: "Copied",
+    searching: "Searching your documents…", thinking: "Writing the answer…",
+    waitFree: function (s) { return "The free service needs 45 seconds between questions; " + s + "s to go…"; },
+    retry: "Retry",
+    errGeneric: "Couldn't get an answer. Check your connection and try again.",
+    errRate: "The free service hit its rate limit. Wait a bit and retry, or add your own key in Model settings.",
+    errKey: "The API key was rejected. Check it in Model settings.",
+    errNoKey: "This provider needs an API key; add it in Model settings.",
+    docAdded: function (n, c) { return "Added “" + n + "” (" + c + " chunks)."; },
+    docDeleted: "Document deleted.", convDeleted: "Conversation deleted.",
+    pasteEmpty: "Paste some text first.", untitledDoc: "Untitled document",
+    unsupported: function (n) { return "“" + n + "” isn't supported (txt, md, pdf, csv, json only)."; },
+    pdfFail: function (n) { return "Couldn't read the PDF “" + n + "”."; },
+    emptyFile: function (n) { return "“" + n + "” had no readable text."; },
+    reading: function (n) { return "Reading “" + n + "”…"; },
+    clearTitle: "Clear everything?",
+    clearText: "All documents, the index, and conversations stored on this device will be deleted. This can't be undone.",
+    clearYes: "Yes, clear it", cleared: "Everything was cleared.",
+    settingsSaved: "Settings saved.",
+    free: "Free · no key", freeDesc: "Pollinations — one question every 45s",
+    ownKey: "Your own key",
+    suggestions: ["How does RAG work?", "Where are my documents stored?", "Which formats are supported?", "How do I use it without an API key?"],
+    how: [["1", "Add a document"], ["2", "Ask a question"], ["3", "Get a cited answer"]],
+    score: "relevance",
+    exported: "docchat.html downloaded — just open it to run.",
+    appearance: "Appearance", providerLabel: "Provider",
+    themeSystem: "System", themeLight: "Light", themeDark: "Dark",
+    themeBtnLabel: function (name) { return "Theme: " + name + ". Activate to switch theme."; }
+};
+
+function t(k) { return STRINGS[k]; }
+function num(n) { return Number(n).toLocaleString("en-US"); }
+
+/* ---------------- Providers ---------------- */
+var PROVIDERS = {
+  pollinations: { label: "Pollinations", url: "https://text.pollinations.ai/openai", model: "openai-fast", key: false },
+  openrouter:   { label: "OpenRouter",   url: "https://openrouter.ai/api/v1/chat/completions", model: "meta-llama/llama-3.3-70b-instruct:free", key: true },
+  groq:         { label: "Groq",         url: "https://api.groq.com/openai/v1/chat/completions", model: "llama-3.3-70b-versatile", key: true },
+  gemini:       { label: "Gemini",       url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model: "gemini-2.0-flash", key: true }
+};
+var settings = { provider: "pollinations", apiKey: "", model: "" };
+try {
+  var savedSettings = JSON.parse(localStorage.getItem("docchat_settings") || "null");
+  if (savedSettings && PROVIDERS[savedSettings.provider]) settings = savedSettings;
+} catch (e) { /* keep defaults */ }
+var FREE_SPACING_MS = 45000;
+
+/* ---------------- Theme: system (default) / light / dark ---------------- */
+var THEME_ORDER = ["system", "light", "dark"];
+var THEME_ICONS = {
+  system: '<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg>',
+  light: '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  dark: '<svg class="ic" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/></svg>'
+};
+var themePref = document.documentElement.getAttribute("data-theme-pref") || "system";
+if (THEME_ORDER.indexOf(themePref) === -1) themePref = "system";
+var systemThemeMq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+function themeName(pref) {
+  return t(pref === "light" ? "themeLight" : pref === "dark" ? "themeDark" : "themeSystem");
+}
+function applyTheme() {
+  var resolved = themePref === "system"
+    ? (systemThemeMq && systemThemeMq.matches ? "dark" : "light")
+    : themePref;
+  document.documentElement.setAttribute("data-theme", resolved);
+  document.documentElement.setAttribute("data-theme-pref", themePref);
+  var meta = $("#themeColor");
+  if (meta) meta.setAttribute("content", resolved === "dark" ? "#262624" : "#faf9f5");
+  var icon = $("#themeIcon"), label = $("#themeLabel"), btn = $("#themeBtn");
+  if (icon) icon.innerHTML = THEME_ICONS[themePref];
+  if (label) label.textContent = themeName(themePref);
+  if (btn) {
+    btn.setAttribute("aria-label", t("themeBtnLabel")(themeName(themePref)));
+    btn.title = t("themeBtnLabel")(themeName(themePref));
+  }
+  document.querySelectorAll("#themeSeg [data-theme-pref]").forEach(function (b) {
+    var sel = b.getAttribute("data-theme-pref") === themePref;
+    b.classList.toggle("sel", sel);
+    b.setAttribute("aria-pressed", sel ? "true" : "false");
+  });
+}
+function setThemePref(pref) {
+  if (THEME_ORDER.indexOf(pref) === -1) return;
+  themePref = pref;
+  try { localStorage.setItem("docchat_theme", pref); } catch (e) { /* keep for this session */ }
+  applyTheme();
+}
+$("#themeBtn").addEventListener("click", function () {
+  setThemePref(THEME_ORDER[(THEME_ORDER.indexOf(themePref) + 1) % THEME_ORDER.length]);
+});
+document.querySelectorAll("#themeSeg [data-theme-pref]").forEach(function (b) {
+  b.addEventListener("click", function () { setThemePref(b.getAttribute("data-theme-pref")); });
+});
+if (systemThemeMq) {
+  var onSystemThemeChange = function () { if (themePref === "system") applyTheme(); };
+  if (systemThemeMq.addEventListener) systemThemeMq.addEventListener("change", onSystemThemeChange);
+  else if (systemThemeMq.addListener) systemThemeMq.addListener(onSystemThemeChange);
+}
+applyTheme();
+
+/* ---------------- Storage (IndexedDB, memory fallback) ---------------- */
+var memoryStore = { docs: {}, chunks: {}, convs: {} };
+var idb = null;
+function openDb() {
+  return new Promise(function (resolve) {
+    if (!window.indexedDB) return resolve(null);
+    var req;
+    try { req = indexedDB.open("docchat", 1); } catch (e) { return resolve(null); }
+    req.onupgradeneeded = function () {
+      var db = req.result;
+      ["docs", "chunks", "convs"].forEach(function (s) {
+        if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: "id" });
+      });
+    };
+    req.onsuccess = function () { resolve(req.result); };
+    req.onerror = function () { resolve(null); };
+  });
+}
+function dbAll(store) {
+  if (!idb) return Promise.resolve(Object.values(memoryStore[store]));
+  return new Promise(function (resolve) {
+    var req = idb.transaction(store, "readonly").objectStore(store).getAll();
+    req.onsuccess = function () { resolve(req.result || []); };
+    req.onerror = function () { resolve([]); };
+  });
+}
+function dbPut(store, val) {
+  if (!idb) { memoryStore[store][val.id] = val; return Promise.resolve(); }
+  return new Promise(function (resolve) {
+    var tx = idb.transaction(store, "readwrite");
+    tx.objectStore(store).put(val);
+    tx.oncomplete = resolve; tx.onerror = resolve;
+  });
+}
+function dbDel(store, id) {
+  if (!idb) { delete memoryStore[store][id]; return Promise.resolve(); }
+  return new Promise(function (resolve) {
+    var tx = idb.transaction(store, "readwrite");
+    tx.objectStore(store).delete(id);
+    tx.oncomplete = resolve; tx.onerror = resolve;
+  });
+}
+function dbClear(store) {
+  if (!idb) { memoryStore[store] = {}; return Promise.resolve(); }
+  return new Promise(function (resolve) {
+    var tx = idb.transaction(store, "readwrite");
+    tx.objectStore(store).clear();
+    tx.oncomplete = resolve; tx.onerror = resolve;
+  });
+}
+
+/* ---------------- State ---------------- */
+var docs = [], chunks = [], convs = [], activeConvId = null, sending = false;
+
+/* ---------------- Sample document ---------------- */
+var SAMPLE_NAME = "DocChat Getting Started Guide";
+/* Name of the pre-English sample, so returning visitors get it swapped for the English one. */
+var OLD_SAMPLE_NAME = "راهنمای شروع DocChat";
+var SAMPLE_TEXT = [
+  "# DocChat Getting Started Guide",
+  "",
+  "DocChat is a RAG chatbot. Instead of answering only from a language model's general knowledge, it first searches your own documents, finds the most relevant passages, and then builds its answer from those passages. That keeps answers faithful to your documents, and every claim comes with a citation you can check.",
+  "",
+  "## How does RAG work?",
+  "RAG stands for Retrieval-Augmented Generation and has three stages. The first is indexing: each document is split into chunks of about 800 characters with a little overlap, and a search index is built for every chunk. The second stage is retrieval: when you ask a question, the BM25 algorithm ranks the chunks by how strongly their wording matches your question, and the top five are selected. The third stage is generation: your question and those five passages are given to a language model, which answers only from them and cites sources like [1] and [2].",
+  "",
+  "## Where are my documents stored?",
+  "All documents, chunks, and conversations are stored on this device, inside your browser's IndexedDB. No server receives your files. Only when you ask a question are the question itself and a few relevant passages sent to the AI provider you chose, so it can write the answer. Keep that in mind for very sensitive documents.",
+  "",
+  "## Which formats are supported?",
+  "You can upload plain text (txt), Markdown (md), PDF, csv, and json files, or paste text directly. You can also drag and drop files anywhere on the page. Scanned PDFs have no extractable text, so they need OCR before DocChat can read them.",
+  "",
+  "## Using DocChat without an API key",
+  "By default DocChat uses the free Pollinations service and needs no key at all: just open the file and ask. The free service allows one question every 45 seconds, so if you ask several questions in a row, DocChat shows a countdown and then continues automatically. If you want faster answers or a stronger model, open Model settings and add your own OpenRouter, Groq, or Gemini key; the key is stored only in your browser.",
+  "",
+  "## Running DocChat",
+  "DocChat is a single HTML file and needs nothing installed: open it in a browser, or publish it on GitHub Pages so anyone can run it from one link. The only requirement is an internet connection to reach the language model; indexing and searching your documents happen entirely on your device.",
+  "",
+  "## Appearance: light, dark, or system",
+  "DocChat follows your device's light or dark mode by default. Use the theme button at the top right (System, Light, Dark) or the Appearance picker in Model settings to choose; your choice is remembered on this device, and in System mode DocChat switches live when your device does.",
+  "",
+  "## Tips for good questions",
+  "Ask specific questions, and reuse the exact terms from your document so retrieval is more precise. Click a citation like [1] in an answer to see the exact source passage. If the answer is not in your documents, DocChat says so honestly instead of making something up. You can ask in any language: DocChat answers in the language of your question."
+].join("\n");
+
+/* ---------------- Chunking + BM25 ---------------- */
+function chunkText(text) {
+  var clean = String(text || "").replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  if (!clean) return [];
+  var SIZE = 800, OVERLAP = 140;
+  var paras = clean.split(/\n\s*\n/);
+  var pieces = [];
+  paras.forEach(function (p) {
+    p = p.trim();
+    if (!p) return;
+    while (p.length > SIZE) {
+      var cut = p.lastIndexOf(". ", SIZE);
+      if (cut < SIZE * 0.5) cut = p.lastIndexOf(" ", SIZE);
+      if (cut < SIZE * 0.5) cut = SIZE;
+      pieces.push(p.slice(0, cut + 1).trim());
+      /* overlap: restart a little before the cut, at a word boundary */
+      var back = Math.max(0, cut + 1 - OVERLAP);
+      var sp = p.indexOf(" ", back);
+      p = p.slice(sp > -1 && sp < cut ? sp + 1 : cut + 1).trim();
+    }
+    if (p) pieces.push(p);
+  });
+  var out = [], cur = "";
+  pieces.forEach(function (p) {
+    var isHeading = /^#{1,4}\s/.test(p);
+    if (cur && ((cur.length + p.length + 2) > SIZE || (isHeading && cur.length > 200))) {
+      out.push(cur);
+      cur = p;
+    } else {
+      cur = cur ? cur + "\n\n" + p : p;
+    }
+  });
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
+var STOP = {};
+("the a an and or of to in is are was were be been it its this that with for on as at by from not no do does how what when where which who can i you your my we our " +
+ "و در به از که این آن را با برای است می شود شد ها های یک بر تا هم یا اگر اما چون چه چطور چگونه کجا کی چرا آیا من تو او ما شما آنها اینها آنجا اینجا دارد دارند بود باشد").split(" ")
+ .forEach(function (w) { STOP[w] = true; });
+
+function tokenize(s) {
+  var m = String(s || "").toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  return m.filter(function (w) { return w.length > 1 && !STOP[w]; });
+}
+
+var bm25 = { df: {}, avgdl: 1, tokens: {} };
+function buildIndex() {
+  bm25 = { df: {}, avgdl: 1, tokens: {} };
+  var total = 0;
+  chunks.forEach(function (c) {
+    var toks = tokenize(c.text);
+    bm25.tokens[c.id] = toks;
+    total += toks.length;
+    var seen = {};
+    toks.forEach(function (w) { if (!seen[w]) { seen[w] = true; bm25.df[w] = (bm25.df[w] || 0) + 1; } });
+  });
+  bm25.avgdl = chunks.length ? Math.max(1, total / chunks.length) : 1;
+}
+
+function retrieve(query, k) {
+  k = k || 5;
+  var qToks = tokenize(query);
+  if (!qToks.length || !chunks.length) return [];
+  var N = chunks.length, k1 = 1.5, b = 0.75;
+  var scored = chunks.map(function (c) {
+    var toks = bm25.tokens[c.id] || [];
+    var tf = {};
+    toks.forEach(function (w) { tf[w] = (tf[w] || 0) + 1; });
+    var score = 0;
+    qToks.forEach(function (w) {
+      if (!tf[w]) return;
+      var df = bm25.df[w] || 0;
+      var idf = Math.log(1 + (N - df + 0.5) / (df + 0.5));
+      score += idf * (tf[w] * (k1 + 1)) / (tf[w] + k1 * (1 - b + b * toks.length / bm25.avgdl));
+    });
+    return { chunk: c, score: score };
+  }).filter(function (r) { return r.score > 0; });
+  scored.sort(function (a, b2) { return b2.score - a.score; });
+  return scored.slice(0, k);
+}
+</script>
+<script>
+"use strict";
+/* ---------------- Markdown (small, safe) ---------------- */
+function mdInline(s) {
+  s = esc(s);
+  s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+  s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  s = s.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  return s;
+}
+function renderMarkdown(src) {
+  var blocks = [], text = String(src || "");
+  text = text.replace(/```(\w*)\n?([\s\S]*?)```/g, function (m, langName, code) {
+    blocks.push("<pre><code>" + esc(code.replace(/\n$/, "")) + "</code></pre>");
+    return "\n\u0001" + (blocks.length - 1) + "\u0001\n";
+  });
+  var lines = text.split("\n"), html = "", i = 0;
+  function isTableSep(l) { return /^\s*\|?[\s:|-]+\|?\s*$/.test(l) && l.indexOf("-") > -1; }
+  while (i < lines.length) {
+    var line = lines[i];
+    if (/^\u0001\d+\u0001$/.test(line.trim())) { html += blocks[+line.trim().replace(/\u0001/g, "")]; i++; continue; }
+    if (!line.trim()) { i++; continue; }
+    var h = line.match(/^(#{1,4})\s+(.*)$/);
+    if (h) { var lvl = Math.min(4, h[1].length + 1); html += "<h" + lvl + ">" + mdInline(h[2]) + "</h" + lvl + ">"; i++; continue; }
+    if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) { html += "<hr>"; i++; continue; }
+    if (line.indexOf("|") > -1 && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+      var head = line.split("|").map(function (c) { return c.trim(); }).filter(Boolean);
+      html += "<table><thead><tr>" + head.map(function (c) { return "<th>" + mdInline(c) + "</th>"; }).join("") + "</tr></thead><tbody>";
+      i += 2;
+      while (i < lines.length && lines[i].indexOf("|") > -1 && lines[i].trim()) {
+        var cells = lines[i].split("|").map(function (c) { return c.trim(); }).filter(function (c, idx, arr) { return !(c === "" && (idx === 0 || idx === arr.length - 1)); });
+        html += "<tr>" + cells.map(function (c) { return "<td>" + mdInline(c) + "</td>"; }).join("") + "</tr>";
+        i++;
+      }
+      html += "</tbody></table>"; continue;
+    }
+    if (/^\s*[-*•]\s+/.test(line)) {
+      html += "<ul>";
+      while (i < lines.length && /^\s*[-*•]\s+/.test(lines[i])) {
+        html += "<li>" + mdInline(lines[i].replace(/^\s*[-*•]\s+/, "")) + "</li>"; i++;
+      }
+      html += "</ul>"; continue;
+    }
+    if (/^\s*\d+[.)]\s+/.test(line)) {
+      html += "<ol>";
+      while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) {
+        html += "<li>" + mdInline(lines[i].replace(/^\s*\d+[.)]\s+/, "")) + "</li>"; i++;
+      }
+      html += "</ol>"; continue;
+    }
+    if (/^\s*>\s?/.test(line)) {
+      var q = [];
+      while (i < lines.length && /^\s*>\s?/.test(lines[i])) { q.push(lines[i].replace(/^\s*>\s?/, "")); i++; }
+      html += "<blockquote>" + mdInline(q.join(" ")) + "</blockquote>"; continue;
+    }
+    var para = [line]; i++;
+    while (i < lines.length && lines[i].trim() && !/^(#{1,4}\s|\s*[-*•]\s|\s*\d+[.)]\s|\s*>)/.test(lines[i]) && !/^\u0001/.test(lines[i].trim())) {
+      para.push(lines[i]); i++;
+    }
+    html += "<p>" + para.map(mdInline).join("<br>") + "</p>";
+  }
+  /* citations [1] -> tappable chips */
+  html = html.replace(/\[(\d{1,2})\]/g, '<button type="button" class="cite" data-cite="$1" aria-label="Source $1">$1</button>');
+  return html;
+}
+
+/* ---------------- Toast ---------------- */
+var toastTimer = null;
+function toast(msg) {
+  var el = $("#toast");
+  el.textContent = msg;
+  el.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { el.classList.remove("on"); }, 3600);
+}
+
+/* ---------------- Icons ---------------- */
+var IC = {
+  file: '<svg class="ic" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/></svg>',
+  chat: '<svg class="ic" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H4l2.3-2.9A8 8 0 1 1 21 12z"/></svg>',
+  x: '<svg class="ic" style="width:14px;height:14px" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  copy: '<svg class="ic" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>',
+  check: '<svg class="ic" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></svg>',
+  spark: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.5c.9 5.6 2.2 8.4 4.1 10.4-1.9-2-4.7-3.3-10.3-4.2 5.6-.9 8.4-2.2 10.4-4.1-2 1.9-3.3 4.7-4.2 10.3-.9-5.6-2.2-8.4-4.1-10.4 1.9 2 4.7 3.3 10.3 4.2-5.6.9-8.4 2.2-10.4 4.1 2-1.9 3.3-4.7 4.2-10.3z" transform="rotate(20 12 12)"/></svg>',
+  book: '<svg class="ic" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19a2 2 0 0 1 2-2h13"/></svg>',
+  chev: '<svg class="ic" style="width:15px;height:15px" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
+  upload: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 16V4m0 0 4 4m-4-4L8 8"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>',
+  ask: '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.3A2.6 2.6 0 1 1 12 12.4V14"/><circle cx="12" cy="17.2" r=".4" fill="currentColor"/></svg>',
+  cite: '<svg class="ic" viewBox="0 0 24 24"><path d="M5 4h14v13H9l-4 3z"/><path d="M9 9h6M9 12.5h4"/></svg>'
+};
+
+/* ---------------- Rendering: sidebar ---------------- */
+function activeConv() { return convs.find(function (c) { return c.id === activeConvId; }) || null; }
+
+function renderSidebar() {
+  var cl = $("#convList");
+  var sorted = convs.slice().sort(function (a, b) { return b.updated - a.updated; });
+  cl.innerHTML = sorted.length ? "" : '<div class="side-empty">' + esc(t("noConvs")) + "</div>";
+  sorted.forEach(function (c) {
+    var btn = document.createElement("button");
+    btn.className = "side-item" + (c.id === activeConvId ? " active" : "");
+    btn.innerHTML = IC.chat + '<span class="grow">' + esc(c.title || t("newChat")) + '</span>' +
+      '<span class="del" role="button" tabindex="0" aria-label="Delete">' + IC.x + "</span>";
+    btn.addEventListener("click", function (e) {
+      if (e.target.closest(".del")) { deleteConv(c.id); return; }
+      activeConvId = c.id; renderAll(); closeSidebarMobile();
+    });
+    cl.appendChild(btn);
+  });
+
+  $("#docCount").textContent = num(docs.length);
+  var dl = $("#docList");
+  dl.innerHTML = docs.length ? "" : '<div class="side-empty">' + esc(t("noDocs")) + "</div>";
+  docs.slice().sort(function (a, b) { return b.created - a.created; }).forEach(function (d) {
+    var count = chunks.filter(function (c) { return c.docId === d.id; }).length;
+    var item = document.createElement("div");
+    item.className = "side-item";
+    item.innerHTML = IC.file + '<span class="grow">' + esc(d.name) +
+      '<span class="meta">' + num(count) + " " + esc(t("chunks")) + "</span></span>" +
+      '<button class="del" aria-label="Delete document">' + IC.x + "</button>";
+    item.querySelector(".del").addEventListener("click", function () { deleteDoc(d.id); });
+    dl.appendChild(item);
+  });
+
+  var p = PROVIDERS[settings.provider];
+  $("#providerVal").textContent = p.label;
+  $("#modelBadgeText").textContent = settings.provider === "pollinations"
+    ? p.label + " · " + t("free")
+    : p.label + " · " + (settings.model || p.model);
+  var conv = activeConv();
+  $("#convTitle").textContent = conv ? conv.title : "";
+}
+
+/* ---------------- Rendering: chat ---------------- */
+function sourcesHtml(sources) {
+  if (!sources || !sources.length) return "";
+  var html = '<div class="sources"><div class="s-label">' + IC.book + esc(t("sources")) + "</div>";
+  sources.forEach(function (s) {
+    html += '<details class="source" data-source="' + s.n + '"><summary>' +
+      '<span class="n">' + num(s.n) + '</span><span class="name">' + esc(s.docName) + "</span>" +
+      '<span class="score">' + esc(t("score")) + " " + num(s.score.toFixed(1)) + "</span>" +
+      '<span class="chev">' + IC.chev + "</span></summary>" +
+      '<div class="snippet" dir="auto">' + esc(s.snippet) + "</div></details>";
+  });
+  return html + "</div>";
+}
+
+function msgHtml(m) {
+  if (m.role === "user") {
+    return '<div class="msg user" data-mid="' + m.id + '"><div class="bubble" dir="auto">' + esc(m.content) + "</div></div>";
+  }
+  if (m.error) {
+    return '<div class="msg assistant" data-mid="' + m.id + '"><div class="avatar">' + IC.spark + '</div><div class="body">' +
+      '<div class="error-box"><span class="grow">' + esc(m.content) + "</span>" +
+      '<button class="retry-btn" data-retry="' + m.id + '">' + esc(t("retry")) + "</button></div></div></div>";
+  }
+  return '<div class="msg assistant" data-mid="' + m.id + '"><div class="avatar">' + IC.spark + '</div><div class="body">' +
+    '<div class="md" dir="auto">' + renderMarkdown(m.content) + "</div>" +
+    sourcesHtml(m.sources) +
+    '<div class="msg-actions"><button data-copy="' + m.id + '">' + IC.copy + "<span>" + esc(t("copy")) + "</span></button></div>" +
+    "</div></div>";
+}
+
+function renderChat() {
+  var col = $("#column"), conv = activeConv();
+  if (!conv || !conv.messages.length) {
+    col.innerHTML =
+      '<div class="empty"><div class="spark">' + IC.spark + "</div>" +
+      "<h2>" + esc(t("greeting")) + "</h2><p>" + esc(t("greetingSub")) + "</p>" +
+      '<div class="chips">' + t("suggestions").map(function (s) {
+        return '<button class="chip" data-suggest="' + esc(s) + '">' + esc(s) + "</button>";
+      }).join("") + "</div>" +
+      '<div class="how">' +
+        '<div>' + IC.upload + "<b>" + esc(t("how")[0][0]) + "</b> " + esc(t("how")[0][1]) + "</div>" +
+        '<div>' + IC.ask + "<b>" + esc(t("how")[1][0]) + "</b> " + esc(t("how")[1][1]) + "</div>" +
+        '<div>' + IC.cite + "<b>" + esc(t("how")[2][0]) + "</b> " + esc(t("how")[2][1]) + "</div>" +
+      "</div></div>";
+    col.querySelectorAll("[data-suggest]").forEach(function (b) {
+      b.addEventListener("click", function () { sendMessage(b.getAttribute("data-suggest")); });
+    });
+    return;
+  }
+  col.innerHTML = conv.messages.map(msgHtml).join("");
+  wireMsgActions(col);
+}
+function wireMsgActions(root) {
+  root.querySelectorAll("[data-copy]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var conv = activeConv(); if (!conv) return;
+      var m = conv.messages.find(function (x) { return x.id === b.getAttribute("data-copy"); });
+      if (!m) return;
+      var done = function () {
+        b.innerHTML = IC.check + "<span>" + esc(t("copied")) + "</span>";
+        setTimeout(function () { b.innerHTML = IC.copy + "<span>" + esc(t("copy")) + "</span>"; }, 1600);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(m.content).then(done, done);
+      } else {
+        var ta = document.createElement("textarea");
+        ta.value = m.content; document.body.appendChild(ta); ta.select();
+        try { document.execCommand("copy"); } catch (e) {}
+        ta.remove(); done();
+      }
+    });
+  });
+  root.querySelectorAll("[data-cite]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var wrap = b.closest(".msg"); if (!wrap) return;
+      var det = wrap.querySelector('[data-source="' + b.getAttribute("data-cite") + '"]');
+      if (!det) return;
+      det.open = true;
+      det.scrollIntoView({ behavior: "smooth", block: "center" });
+      det.classList.add("flash");
+      setTimeout(function () { det.classList.remove("flash"); }, 1400);
+    });
+  });
+  root.querySelectorAll("[data-retry]").forEach(function (b) {
+    b.addEventListener("click", function () { retryLast(); });
+  });
+}
+function scrollToBottom(smooth) {
+  var sc = $("#scroll");
+  sc.scrollTo({ top: sc.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+}
+function renderAll() { renderSidebar(); renderChat(); }
+
+/* ---------------- Apply UI strings ---------------- */
+function applyStrings() {
+  document.querySelectorAll("[data-i18n]").forEach(function (el) {
+    var v = t(el.getAttribute("data-i18n"));
+    if (typeof v === "string") el.textContent = v;
+  });
+  $("#input").placeholder = t("placeholder");
+  $("#composerHint").textContent = t("hint");
+  $("#privacyNote").textContent = t("privacy");
+  renderAll();
+}
+</script>
+<script>
+"use strict";
+/* ---------------- Documents ---------------- */
+function addDocument(name, text, silent) {
+  var pieces = chunkText(text);
+  if (!pieces.length) { if (!silent) toast(t("emptyFile")(name)); return Promise.resolve(null); }
+  var doc = { id: uid(), name: name || t("untitledDoc"), created: Date.now() };
+  var newChunks = pieces.map(function (p, idx) {
+    return { id: uid(), docId: doc.id, docName: doc.name, idx: idx, text: p };
+  });
+  docs.push(doc);
+  chunks = chunks.concat(newChunks);
+  buildIndex();
+  var writes = [dbPut("docs", doc)].concat(newChunks.map(function (c) { return dbPut("chunks", c); }));
+  return Promise.all(writes).then(function () {
+    if (!silent) localStorage.removeItem("docchat_cleared");
+    renderSidebar();
+    if (!silent) toast(t("docAdded")(doc.name, num(newChunks.length)));
+    return doc;
+  });
+}
+function deleteDoc(id) {
+  var mine = chunks.filter(function (c) { return c.docId === id; });
+  docs = docs.filter(function (d) { return d.id !== id; });
+  if (!docs.length) localStorage.setItem("docchat_cleared", "1");
+  chunks = chunks.filter(function (c) { return c.docId !== id; });
+  buildIndex();
+  Promise.all([dbDel("docs", id)].concat(mine.map(function (c) { return dbDel("chunks", c.id); })));
+  renderSidebar();
+  toast(t("docDeleted"));
+}
+function readPdf(file) {
+  if (!window.pdfjsLib) return Promise.reject(new Error("pdf.js unavailable"));
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  return file.arrayBuffer().then(function (buf) {
+    return pdfjsLib.getDocument({ data: buf }).promise;
+  }).then(function (pdf) {
+    var pages = [];
+    var chain = Promise.resolve();
+    var _loop = function (p) {
+      chain = chain.then(function () {
+        return pdf.getPage(p).then(function (page) { return page.getTextContent(); })
+          .then(function (tc) {
+            pages.push(tc.items.map(function (it) { return it.str; }).join(" "));
+          });
+      });
+    };
+    for (var p = 1; p <= pdf.numPages; p++) _loop(p);
+    return chain.then(function () { return pages.join("\n\n"); });
+  });
+}
+function handleFiles(fileList) {
+  var files = Array.prototype.slice.call(fileList || []);
+  files.forEach(function (file) {
+    var ext = (file.name.split(".").pop() || "").toLowerCase();
+    if (["txt", "md", "markdown", "csv", "json", "pdf"].indexOf(ext) === -1) {
+      toast(t("unsupported")(file.name)); return;
+    }
+    toast(t("reading")(file.name));
+    var read = ext === "pdf" ? readPdf(file) : file.text();
+    read.then(function (text) {
+      if (ext === "json") {
+        try { text = JSON.stringify(JSON.parse(text), null, 2); } catch (e) { /* keep raw */ }
+      }
+      if (!text || !text.trim()) { toast(t("emptyFile")(file.name)); return; }
+      addDocument(file.name, text);
+    }).catch(function () {
+      toast(ext === "pdf" ? t("pdfFail")(file.name) : t("errGeneric"));
+    });
+  });
+}
+
+/* ---------------- Conversations ---------------- */
+function saveConv(conv) { conv.updated = Date.now(); return dbPut("convs", conv); }
+function ensureConv(firstText) {
+  var conv = activeConv();
+  if (!conv) {
+    conv = { id: uid(), title: firstText.slice(0, 48), messages: [], created: Date.now(), updated: Date.now() };
+    convs.push(conv);
+    activeConvId = conv.id;
+  }
+  return conv;
+}
+function deleteConv(id) {
+  convs = convs.filter(function (c) { return c.id !== id; });
+  if (activeConvId === id) activeConvId = null;
+  dbDel("convs", id);
+  renderAll();
+  toast(t("convDeleted"));
+}
+function newChat() {
+  activeConvId = null;
+  renderAll();
+  closeSidebarMobile();
+  $("#input").focus();
+}
+
+/* ---------------- LLM call ---------------- */
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+function waitForFreeSlot(onStatus) {
+  var last = +localStorage.getItem("docchat_last_poll") || 0;
+  var wait = FREE_SPACING_MS - (Date.now() - last);
+  if (wait <= 0) return Promise.resolve();
+  return (function tick() {
+    var remain = FREE_SPACING_MS - (Date.now() - last);
+    if (remain <= 0) return Promise.resolve();
+    if (onStatus) onStatus(t("waitFree")(num(Math.ceil(remain / 1000))));
+    return sleep(Math.min(500, remain)).then(tick);
+  })();
+}
+
+function callLLM(messages, onStatus, attempt) {
+  attempt = attempt || 0;
+  var p = PROVIDERS[settings.provider];
+  if (p.key && !settings.apiKey) {
+    var noKey = new Error("no key"); noKey.code = "nokey";
+    return Promise.reject(noKey);
+  }
+  var pre = settings.provider === "pollinations" ? waitForFreeSlot(onStatus) : Promise.resolve();
+  return pre.then(function () {
+    if (onStatus) onStatus(t("thinking"));
+    if (settings.provider === "pollinations") {
+      localStorage.setItem("docchat_last_poll", String(Date.now()));
+    }
+    var headers = { "Content-Type": "application/json" };
+    if (p.key) headers["Authorization"] = "Bearer " + settings.apiKey;
+    var ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 120000) : null;
+    return fetch(p.url, {
+      method: "POST",
+      headers: headers,
+      body: JSON.stringify({ model: settings.model || p.model, messages: messages }),
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (res) {
+      if (timer) clearTimeout(timer);
+      if (res.status === 429) {
+        if (settings.provider === "pollinations" && attempt === 0) {
+          localStorage.setItem("docchat_last_poll", String(Date.now()));
+          return waitForFreeSlot(onStatus).then(function () {
+            return callLLM(messages, onStatus, attempt + 1);
+          });
+        }
+        var rate = new Error("rate limited"); rate.code = "rate"; throw rate;
+      }
+      if (res.status === 401 || res.status === 403) {
+        var keyErr = new Error("bad key"); keyErr.code = "key"; throw keyErr;
+      }
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return res.text();
+    }).then(function (raw) {
+      try {
+        var data = JSON.parse(raw);
+        var content = data && data.choices && data.choices[0] && data.choices[0].message
+          ? data.choices[0].message.content : null;
+        if (content) return content;
+        if (typeof data === "string" && data.trim()) return data;
+        throw new Error("empty response");
+      } catch (e) {
+        if (raw && raw.trim() && raw.trim().charAt(0) !== "{") return raw.trim();
+        throw e;
+      }
+    });
+  });
+}
+
+/* ---------------- Ask flow ---------------- */
+function buildPrompt(conv, question, sources) {
+  var srcBlock = sources.length
+    ? sources.map(function (s) { return "[" + s.n + "] (" + s.docName + ")\n" + s.snippet; }).join("\n\n")
+    : "(no relevant passages were found in the documents)";
+  var system =
+    "You are DocChat, a helpful assistant that answers questions about the user's own documents.\n" +
+    "Rules:\n" +
+    "- Answer in the same language as the user's latest question, whatever language that is, even though the interface is in English.\n" +
+    "- Base your answer on the numbered sources below and cite them inline like [1] or [2] after each claim taken from them.\n" +
+    "- Never invent citations; only cite numbers that appear in the sources.\n" +
+    "- If the sources do not contain the answer, say so clearly in the user's language first; then, only if useful, add a brief general-knowledge answer clearly separated from the document-based part, without citations.\n" +
+    "- Use clean Markdown (short paragraphs, lists, bold where helpful). Be concise but complete.\n\n" +
+    "Sources:\n" + srcBlock;
+  var history = conv.messages
+    .filter(function (m) { return !m.error; })
+    .slice(-9)
+    .map(function (m) { return { role: m.role, content: m.content }; });
+  if (!history.length || history[history.length - 1].content !== question) {
+    history.push({ role: "user", content: question });
+  }
+  return [{ role: "system", content: system }].concat(history);
+}
+
+function typeOut(el, fullText, done) {
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce || fullText.length < 40) { el.innerHTML = renderMarkdown(fullText); done(); return; }
+  var totalMs = Math.min(3800, Math.max(900, fullText.length * 4));
+  var step = Math.max(2, Math.ceil(fullText.length / (totalMs / 30)));
+  var i = 0;
+  (function tick() {
+    i = Math.min(fullText.length, i + step);
+    el.innerHTML = renderMarkdown(fullText.slice(0, i));
+    var sc = $("#scroll");
+    if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 260) scrollToBottom(false);
+    if (i < fullText.length) setTimeout(tick, 30);
+    else done();
+  })();
+}
+
+function answer(conv, question) {
+  sending = true;
+  updateSendBtn();
+  var col = $("#column");
+  var holder = document.createElement("div");
+  holder.className = "msg assistant";
+  holder.innerHTML = '<div class="avatar">' + IC.spark + '</div><div class="body">' +
+    '<div class="thinking"><span class="dots"><i></i><i></i><i></i></span><span class="status"></span></div></div>';
+  col.appendChild(holder);
+  var statusEl = holder.querySelector(".status");
+  statusEl.textContent = t("searching");
+  scrollToBottom(true);
+
+  /* short follow-ups borrow terms from the previous question */
+  var prevUser = conv.messages.filter(function (m) { return m.role === "user"; }).slice(-2)[0];
+  var query = question.length < 40 && prevUser && prevUser.content !== question
+    ? prevUser.content + " " + question : question;
+  var results = retrieve(query, 5);
+  var sources = results.map(function (r, idx) {
+    return { n: idx + 1, docName: r.chunk.docName, snippet: r.chunk.text, score: r.score };
+  });
+
+  callLLM(buildPrompt(conv, question, sources), function (s) { statusEl.textContent = s; })
+    .then(function (content) {
+      var body = holder.querySelector(".body");
+      body.innerHTML = '<div class="md" dir="auto"></div>';
+      var mdEl = body.querySelector(".md");
+      typeOut(mdEl, content, function () {
+        var msg = { id: uid(), role: "assistant", content: content, sources: sources };
+        conv.messages.push(msg);
+        saveConv(conv);
+        sending = false;
+        updateSendBtn();
+        if (activeConvId === conv.id) { renderAll(); scrollToBottom(false); }
+        else renderSidebar();
+      });
+    })
+    .catch(function (err) {
+      var text = err && err.code === "rate" ? t("errRate")
+        : err && err.code === "key" ? t("errKey")
+        : err && err.code === "nokey" ? t("errNoKey")
+        : t("errGeneric");
+      conv.messages.push({ id: uid(), role: "assistant", content: text, error: true });
+      saveConv(conv);
+      sending = false;
+      updateSendBtn();
+      if (activeConvId === conv.id) { renderAll(); scrollToBottom(false); }
+      else renderSidebar();
+    });
+}
+
+function sendMessage(text) {
+  text = String(text || "").trim();
+  if (!text || sending) return;
+  var conv = ensureConv(text);
+  conv.messages.push({ id: uid(), role: "user", content: text });
+  if (!conv.title) conv.title = text.slice(0, 48);
+  saveConv(conv);
+  renderAll();
+  scrollToBottom(true);
+  answer(conv, text);
+}
+function retryLast() {
+  var conv = activeConv();
+  if (!conv || sending) return;
+  while (conv.messages.length && conv.messages[conv.messages.length - 1].error) conv.messages.pop();
+  var lastUser = conv.messages.filter(function (m) { return m.role === "user"; }).pop();
+  if (!lastUser) return;
+  saveConv(conv);
+  renderAll();
+  answer(conv, lastUser.content);
+}
+
+/* ---------------- Modals ---------------- */
+function openModal(id) { $("#" + id).classList.add("on"); }
+function closeModal(id) { $("#" + id).classList.remove("on"); }
+document.querySelectorAll("[data-close]").forEach(function (b) {
+  b.addEventListener("click", function () { closeModal(b.getAttribute("data-close")); });
+});
+document.querySelectorAll(".modal-bg").forEach(function (bg) {
+  bg.addEventListener("click", function (e) { if (e.target === bg) bg.classList.remove("on"); });
+});
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape") {
+    document.querySelectorAll(".modal-bg.on").forEach(function (m) { m.classList.remove("on"); });
+    closeSidebarMobile();
+  }
+});
+
+var confirmCb = null;
+function askConfirm(title, text, yesLabel, cb) {
+  $("#confirmTitle").textContent = title;
+  $("#confirmText").textContent = text;
+  $("#confirmYes").textContent = yesLabel;
+  confirmCb = cb;
+  openModal("confirmModal");
+}
+$("#confirmYes").addEventListener("click", function () {
+  closeModal("confirmModal");
+  if (confirmCb) confirmCb();
+});
+
+/* ---------------- Settings ---------------- */
+var tempProvider = settings.provider;
+function renderProviderGrid() {
+  var grid = $("#providerGrid");
+  grid.innerHTML = "";
+  Object.keys(PROVIDERS).forEach(function (key) {
+    var p = PROVIDERS[key];
+    var card = document.createElement("button");
+    card.type = "button";
+    card.className = "provider-card" + (key === tempProvider ? " sel" : "");
+    card.innerHTML = "<b>" + esc(p.label) + '</b><span dir="auto">' +
+      esc(key === "pollinations" ? t("freeDesc") : t("ownKey") + " · " + p.model) + "</span>";
+    card.addEventListener("click", function () {
+      tempProvider = key;
+      renderProviderGrid();
+      syncKeyFields();
+    });
+    grid.appendChild(card);
+  });
+}
+function syncKeyFields() {
+  var p = PROVIDERS[tempProvider];
+  $("#keyFields").style.display = p.key ? "" : "none";
+  var keys = settings.keys || {}, models = settings.models || {};
+  $("#apiKey").value = keys[tempProvider] || (tempProvider === settings.provider ? settings.apiKey || "" : "");
+  $("#modelName").value = models[tempProvider] || (tempProvider === settings.provider ? settings.model || "" : "");
+  $("#modelName").placeholder = p.model;
+}
+function openSettings() {
+  tempProvider = settings.provider;
+  renderProviderGrid();
+  syncKeyFields();
+  openModal("settingsModal");
+}
+$("#settingsSave").addEventListener("click", function () {
+  settings.keys = settings.keys || {};
+  settings.models = settings.models || {};
+  if (PROVIDERS[tempProvider].key) {
+    settings.keys[tempProvider] = $("#apiKey").value.trim();
+    settings.models[tempProvider] = $("#modelName").value.trim();
+  }
+  settings.provider = tempProvider;
+  settings.apiKey = settings.keys[tempProvider] || "";
+  settings.model = settings.models[tempProvider] || "";
+  localStorage.setItem("docchat_settings", JSON.stringify(settings));
+  closeModal("settingsModal");
+  renderSidebar();
+  toast(t("settingsSaved"));
+});
+$("#exportBtn").addEventListener("click", function () {
+  var clone = document.documentElement.cloneNode(true);
+  var col = clone.querySelector("#column"); if (col) col.innerHTML = "";
+  ["#convList", "#docList"].forEach(function (s) {
+    var el = clone.querySelector(s); if (el) el.innerHTML = "";
+  });
+  clone.removeAttribute("data-theme");
+  clone.removeAttribute("data-theme-pref");
+  var cloneLabel = clone.querySelector("#themeLabel"); if (cloneLabel) cloneLabel.textContent = "";
+  clone.querySelectorAll(".modal-bg.on,.toast.on,.sidebar.open,.backdrop.on,.drop-overlay.on")
+    .forEach(function (el) { el.classList.remove("on", "open"); });
+  var html = "<!doctype html>\n" + clone.outerHTML;
+  var blob = new Blob([html], { type: "text/html" });
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "docchat.html";
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 400);
+  toast(t("exported"));
+});
+
+/* ---------------- Sidebar (mobile) ---------------- */
+function closeSidebarMobile() {
+  $("#sidebar").classList.remove("open");
+  $("#backdrop").classList.remove("on");
+}
+$("#menuBtn").addEventListener("click", function () {
+  $("#sidebar").classList.add("open");
+  $("#backdrop").classList.add("on");
+});
+$("#backdrop").addEventListener("click", closeSidebarMobile);
+
+/* ---------------- Wire up controls ---------------- */
+function updateSendBtn() {
+  $("#sendBtn").disabled = sending || !$("#input").value.trim();
+}
+var input = $("#input");
+function autoGrow() {
+  input.style.height = "auto";
+  input.style.height = Math.min(180, input.scrollHeight) + "px";
+}
+input.addEventListener("input", function () { autoGrow(); updateSendBtn(); });
+input.addEventListener("keydown", function (e) {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    var v = input.value;
+    input.value = ""; autoGrow(); updateSendBtn();
+    sendMessage(v);
+  }
+});
+$("#sendBtn").addEventListener("click", function () {
+  var v = input.value;
+  input.value = ""; autoGrow(); updateSendBtn();
+  sendMessage(v);
+  input.focus();
+});
+$("#newChatBtn").addEventListener("click", newChat);
+$("#uploadBtn").addEventListener("click", function () { $("#fileInput").click(); });
+$("#attachBtn").addEventListener("click", function () { $("#fileInput").click(); });
+$("#fileInput").addEventListener("change", function (e) {
+  handleFiles(e.target.files);
+  e.target.value = "";
+});
+$("#pasteBtn").addEventListener("click", function () {
+  $("#pasteName").value = "";
+  $("#pasteText").value = "";
+  openModal("pasteModal");
+  setTimeout(function () { $("#pasteText").focus(); }, 60);
+});
+$("#pasteSave").addEventListener("click", function () {
+  var text = $("#pasteText").value.trim();
+  if (!text) { toast(t("pasteEmpty")); return; }
+  var name = $("#pasteName").value.trim() || t("untitledDoc");
+  closeModal("pasteModal");
+  closeSidebarMobile();
+  addDocument(name, text);
+});
+$("#settingsBtn").addEventListener("click", openSettings);
+$("#modelBadge").addEventListener("click", openSettings);
+$("#clearBtn").addEventListener("click", function () {
+  askConfirm(t("clearTitle"), t("clearText"), t("clearYes"), function () {
+    docs = []; chunks = []; convs = []; activeConvId = null;
+    localStorage.setItem("docchat_cleared", "1");
+    buildIndex();
+    Promise.all([dbClear("docs"), dbClear("chunks"), dbClear("convs")]);
+    renderAll();
+    closeSidebarMobile();
+    toast(t("cleared"));
+  });
+});
+
+/* drag & drop */
+var dragDepth = 0;
+window.addEventListener("dragenter", function (e) {
+  e.preventDefault(); dragDepth++;
+  $("#dropOverlay").classList.add("on");
+});
+window.addEventListener("dragleave", function (e) {
+  e.preventDefault(); dragDepth = Math.max(0, dragDepth - 1);
+  if (!dragDepth) $("#dropOverlay").classList.remove("on");
+});
+window.addEventListener("dragover", function (e) { e.preventDefault(); });
+window.addEventListener("drop", function (e) {
+  e.preventDefault(); dragDepth = 0;
+  $("#dropOverlay").classList.remove("on");
+  if (e.dataTransfer && e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+});
+
+/* ---------------- Init ---------------- */
+openDb().then(function (db) {
+  idb = db;
+  return Promise.all([dbAll("docs"), dbAll("chunks"), dbAll("convs")]);
+}).then(function (res) {
+  docs = res[0]; chunks = res[1]; convs = res[2];
+  buildIndex();
+  var oldSamples = docs.filter(function (d) { return d.name === OLD_SAMPLE_NAME; });
+  if (oldSamples.length) {
+    var oldIds = {};
+    oldSamples.forEach(function (d) { oldIds[d.id] = true; });
+    var oldChunks = chunks.filter(function (c) { return oldIds[c.docId]; });
+    docs = docs.filter(function (d) { return !oldIds[d.id]; });
+    chunks = chunks.filter(function (c) { return !oldIds[c.docId]; });
+    buildIndex();
+    var dels = oldSamples.map(function (d) { return dbDel("docs", d.id); })
+      .concat(oldChunks.map(function (c) { return dbDel("chunks", c.id); }));
+    return Promise.all(dels).then(function () {
+      return addDocument(SAMPLE_NAME, SAMPLE_TEXT, true);
+    });
+  }
+  if (!docs.length && !localStorage.getItem("docchat_cleared")) {
+    return addDocument(SAMPLE_NAME, SAMPLE_TEXT, true);
+  }
+}).then(function () {
+  buildIndex();
+  applyStrings();
+  updateSendBtn();
+  if (window.innerWidth > 820) input.focus();
+});
+</script>
+</body>
+</html>
