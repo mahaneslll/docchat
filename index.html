@@ -620,9 +620,9 @@ function num(n) { return Number(n).toLocaleString("en-US"); }
 /* ---------------- Providers ---------------- */
 var PROVIDERS = {
   pollinations: { label: "Pollinations", url: "https://text.pollinations.ai/openai", model: "openai-fast", key: false },
-  openrouter:   { label: "OpenRouter",   url: "https://openrouter.ai/api/v1/chat/completions", model: "meta-llama/llama-3.3-70b-instruct:free", key: true },
-  groq:         { label: "Groq",         url: "https://api.groq.com/openai/v1/chat/completions", model: "llama-3.3-70b-versatile", key: true },
-  gemini:       { label: "Gemini",       url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model: "gemini-2.0-flash", key: true }
+  openrouter:   { label: "OpenRouter",   url: "https://openrouter.ai/api/v1/chat/completions", model: "meta-llama/llama-3.3-70b-instruct", key: true },
+  groq:         { label: "Groq",         url: "https://api.groq.com/openai/v1/chat/completions", model: "openai/gpt-oss-120b", key: true },
+  gemini:       { label: "Gemini",       url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model: "gemini-3.6-flash", key: true }
 };
 var settings = { provider: "pollinations", apiKey: "", model: "" };
 try {
@@ -803,6 +803,18 @@ function chunkText(text) {
     }
   });
   if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
+function chunkCsv(text) {
+  var lines = String(text || "").replace(/\r\n?/g, "\n").split("\n").filter(function (l) { return l.trim(); });
+  if (!lines.length) return [];
+  var header = lines[0], rows = lines.slice(1), SIZE = 800, out = [], cur = header;
+  rows.forEach(function (row) {
+    if (cur.length + row.length + 1 > SIZE && cur !== header) { out.push(cur); cur = header; }
+    cur += "\n" + row;
+  });
+  if (cur.trim()) out.push(cur);
   return out;
 }
 
@@ -1095,7 +1107,7 @@ function applyStrings() {
 "use strict";
 /* ---------------- Documents ---------------- */
 function addDocument(name, text, silent) {
-  var pieces = chunkText(text);
+  var pieces = /\.csv$/i.test(name || "") ? chunkCsv(text) : chunkText(text);
   if (!pieces.length) { if (!silent) toast(t("emptyFile")(name)); return Promise.resolve(null); }
   var doc = { id: uid(), name: name || t("untitledDoc"), created: Date.now() };
   var newChunks = pieces.map(function (p, idx) {
@@ -1316,6 +1328,13 @@ function answer(conv, question) {
   var query = question.length < 40 && prevUser && prevUser.content !== question
     ? prevUser.content + " " + question : question;
   var results = retrieve(query, 5);
+  if (!results.length && docs.length) {
+    var newest = docs.slice().sort(function (a, b) { return b.created - a.created; })[0];
+    results = chunks.filter(function (c) { return c.docId === newest.id; })
+      .sort(function (a, b) { return a.idx - b.idx; })
+      .slice(0, 5)
+      .map(function (c) { return { chunk: c, score: 0 }; });
+  }
   var sources = results.map(function (r, idx) {
     return { n: idx + 1, docName: r.chunk.docName, snippet: r.chunk.text, score: r.score };
   });

@@ -8,7 +8,7 @@ A clean, Claude-like **RAG (Retrieval-Augmented Generation) chatbot** that runs 
 
 - **Zero install** — one `index.html` file; open it and it works. No server, no build step.
 - **Document upload** — `.txt`, `.md`, `.pdf`, `.csv`, `.json`, or paste text directly.
-- **Local RAG** — documents are chunked (~800 characters with overlap) and indexed on your device with a BM25 retriever stored in IndexedDB. Your documents never leave your browser.
+- **Local RAG** — documents are chunked (~800 characters with overlap) and indexed on your device with a BM25 retriever stored in IndexedDB. Your documents are stored only in your browser; when you ask a question, the matching passages are sent to the AI provider you chose so it can write the answer.
 - **Grounded answers with citations** — replies reference the retrieved passages like `[1]`, and you can expand each source to see the exact text used.
 - **Free by default** — answers come from a free no-key AI endpoint, with honest rate-limit handling. Optionally add your own OpenRouter, Groq, or Gemini API key in Settings for higher limits (stored only in your browser).
 - **Claude-like interface** — warm, minimal design, conversation sidebar, document panel, rounded composer.
