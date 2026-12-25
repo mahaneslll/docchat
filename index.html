@@ -1291,6 +1291,10 @@ function buildPrompt(conv, question, sources) {
   if (!history.length || history[history.length - 1].content !== question) {
     history.push({ role: "user", content: question });
   }
+  if (sources.length) {
+    history[history.length - 1].content +=
+      '\n\n(Note: the document text is in the numbered Sources above. Words like "this" or "it" mean that document.)';
+  }
   return [{ role: "system", content: system }].concat(history);
 }
 
