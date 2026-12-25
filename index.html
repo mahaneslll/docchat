@@ -1293,7 +1293,7 @@ function buildPrompt(conv, question, sources) {
   }
   if (sources.length) {
     history[history.length - 1].content +=
-      '\n\n(Note: the document text is in the numbered Sources above. Words like "this" or "it" mean that document.)';
+      '\n\n(Note: the document text is in the numbered Sources above. Words like "this" or "it" mean that document. Write your answer in the same language as the question above, and cite the Sources inline like [1].)';
   }
   return [{ role: "system", content: system }].concat(history);
 }
