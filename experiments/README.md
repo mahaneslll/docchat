@@ -10,8 +10,7 @@ while similar-looking distractors with high retrieval scores hurt it.
 `retrieval_noise.py` measures the retrieval half of that finding with DocChat's
 own BM25 retriever. The corpus holds 12 invented-fact questions, each with a
 gold passage and a distractor passage that differs only in the answer-bearing
-word, plus one unrelated passage. For each question we retrieve the top-3, as
-DocChat does.
+word, plus one unrelated passage. For each question we retrieve the top-3 (the app itself sends the top 5).
 
 Results (12 questions):
 
