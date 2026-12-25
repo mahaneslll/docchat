@@ -38,3 +38,21 @@ python3 retrieval_noise.py
 conditions — gold only, gold + random, gold + distractor — and scores exact-match
 accuracy. It uses a free no-key endpoint, so it is rate-limited; results are
 saved incrementally and the run can be resumed.
+
+### Results (Groq, openai/gpt-oss-120b, 12 questions per condition)
+
+| Condition | Exact-match accuracy | Single committed answer |
+| --- | --- | --- |
+| Gold only | 12/12 | 12/12 |
+| Gold + random | 12/12 | 12/12 |
+| Gold + distractor | 12/12 | **0/12** |
+
+The exact-match score hides the real effect: with a distractor present, the
+model never committed to one answer. Every response hedged between the two
+candidates ("Kelmaris or Drevani", "1981 or 1974", "drane or solmark"), so
+the correct token was present but the answer was unusable as a single fact.
+Random noise changed nothing. Combined with the retrieval-side result above —
+BM25 always delivers the distractor to the prompt with the same score as the
+gold passage — the failure mode is clear: retrieval cannot filter the
+distractor, and the generator cannot resolve it, so the user gets ambiguity
+instead of an answer.
