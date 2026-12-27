@@ -16,21 +16,49 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90' fill='%23c96442'%3E%E2%9C%B3%3C/text%3E%3C/svg%3E" />
 <title>DocChat — Chat with your documents</title>
 <script>
+/* docchatStore:start — safe localStorage wrapper. Every access goes
+   through here: if the browser blocks storage (private mode, quota,
+   disabled cookies/storage), reads/writes fall back to an in-memory
+   copy for this session instead of throwing and blanking the app,
+   locking the send button, or breaking "Clear everything". */
+window.docchatStore = (function () {
+  var mem = {};
+  return {
+    get: function (k) {
+      if (Object.prototype.hasOwnProperty.call(mem, k)) return mem[k];
+      try {
+        var v = localStorage.getItem(k);
+        if (v !== null) mem[k] = v;
+        return v;
+      } catch (e) { return null; }
+    },
+    set: function (k, v) {
+      mem[k] = String(v);
+      try { localStorage.setItem(k, String(v)); } catch (e) { /* session-only */ }
+    },
+    remove: function (k) {
+      mem[k] = null; /* tombstone: a failed remove must not resurrect the old value */
+      try { localStorage.removeItem(k); } catch (e) { /* session-only */ }
+    }
+  };
+})();
+/* docchatStore:end */
+</script>
+<script>
 /* Resolve the theme before first paint so there is no flash.
    Preference: "system" (default, follows the device) | "light" | "dark". */
 (function () {
   var pref = "system";
-  try {
-    var saved = localStorage.getItem("docchat_theme");
-    if (saved === "light" || saved === "dark" || saved === "system") pref = saved;
-  } catch (e) { /* storage unavailable: stay on system */ }
+  var saved = window.docchatStore.get("docchat_theme");
+  if (saved === "light" || saved === "dark" || saved === "system") pref = saved;
   var dark = pref === "dark" ||
     (pref === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.setAttribute("data-theme-pref", pref);
   document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
 })();
 </script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" integrity="sha512-q+4liFwdPC/bNdhUpZx6aXDx/h77yEQtn4I1slHydcbZK34nLaR3cAeYSJshoxIOq3mjEf7xJE8YWIUHMn+oCQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<!-- pdf.js is lazy-loaded on first PDF upload (see loadPdfJs), so the
+     app itself never waits on the CDN. -->
 <style>
   :root{
     color-scheme:light;
@@ -545,6 +573,7 @@
       <div class="field">
         <label for="modelName" data-i18n="modelName">Model name</label>
         <input id="modelName" type="text" dir="ltr" autocomplete="off" />
+        <div class="note" id="providerNote" style="display:none"></div>
       </div>
     </div>
     <div class="modal-actions">
@@ -576,8 +605,9 @@
 /* ============================================================
    DocChat — a clean, local-first RAG chatbot in one HTML file.
    Documents are chunked and indexed (BM25) on this device in
-   IndexedDB. When you ask, the question, retrieved passages and
-   recent conversation messages are sent to the AI provider you
+   IndexedDB. When you ask, the question, retrieved passages (with
+   document names and page numbers) and recent conversation messages
+   (including previous answers) are sent to the AI provider you
    choose (Pollinations, free, by default).
    ============================================================ */
 
@@ -608,7 +638,7 @@ clearAll: "Clear everything", dropHere: "Drop files here",
     greetingSub: "Upload a document or paste some text; DocChat finds the most relevant passages and answers with citations.",
     placeholder: "Ask your documents…",
     hint: "Enter to send · Shift+Enter for a new line",
-    privacy: "Your documents stay on this device; your question, the relevant passages, and recent conversation messages are sent to the AI provider you chose (Pollinations by default).",
+    privacy: "Your documents stay on this device; your question, the relevant passages (with document names and page numbers), and recent conversation messages, including previous answers, are sent to the AI provider you chose (Pollinations by default).",
     noConvs: "No conversations yet.", noDocs: "No documents yet. Upload a file or paste text.",
     chunks: "chunks", sources: "Sources", copy: "Copy", copied: "Copied",
     sourcesFallback: "No direct match found — showing the opening passages of your newest document (fallback, not search results)",
@@ -626,6 +656,8 @@ clearAll: "Clear everything", dropHere: "Drop files here",
     pasteEmpty: "Paste some text first.", untitledDoc: "Untitled document",
     unsupported: function (n) { return "“" + n + "” isn't supported (txt, md, pdf, csv, json only)."; },
     pdfFail: function (n) { return "Couldn't read the PDF “" + n + "”."; },
+    pdfLoadFail: "Couldn't load the PDF reader — it needs an internet connection the first time. Check your connection and try the PDF again.",
+    openrouterPaid: "Note: OpenRouter's default model is a paid model — usage is billed to your OpenRouter account.",
     emptyFile: function (n) { return "“" + n + "” had no readable text."; },
     reading: function (n) { return "Reading “" + n + "”…"; },
     clearTitle: "Clear everything?",
@@ -656,10 +688,10 @@ var PROVIDERS = {
   groq:         { label: "Groq",         url: "https://api.groq.com/openai/v1/chat/completions", model: "openai/gpt-oss-120b", key: true },
   gemini:       { label: "Gemini",       url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model: "gemini-3.6-flash", key: true }
 };
-var settings = { provider: "pollinations", apiKey: "", model: "" };
+var settings = normalizeSettings(null, PROVIDERS);
 try {
-  var savedSettings = JSON.parse(localStorage.getItem("docchat_settings") || "null");
-  if (savedSettings && PROVIDERS[savedSettings.provider]) settings = savedSettings;
+  settings = normalizeSettings(
+    JSON.parse(docchatStore.get("docchat_settings") || "null"), PROVIDERS);
 } catch (e) { /* keep defaults */ }
 var FREE_SPACING_MS = 45000;
 
@@ -701,7 +733,7 @@ function applyTheme() {
 function setThemePref(pref) {
   if (THEME_ORDER.indexOf(pref) === -1) return;
   themePref = pref;
-  try { localStorage.setItem("docchat_theme", pref); } catch (e) { /* keep for this session */ }
+  docchatStore.set("docchat_theme", pref);
   applyTheme();
 }
 $("#themeBtn").addEventListener("click", function () {
@@ -773,18 +805,20 @@ var docs = [], chunks = [], convs = [], activeConvId = null, sending = false;
 
 /* ---------------- Sample document ---------------- */
 var SAMPLE_NAME = "DocChat Getting Started Guide";
-/* Name of the pre-English sample, so returning visitors get it swapped for the English one. */
-var OLD_SAMPLE_NAME = "راهنمای شروع DocChat";
+/* Note: pre-flag legacy samples are recognized by content marker only
+   (see sampleDocIds), never by name, so user documents are never
+   deleted by a name collision. A legacy sample whose content does
+   not match the marker is left in place — user data safety first. */
 var SAMPLE_TEXT = [
   "# DocChat Getting Started Guide",
   "",
-  "DocChat is a RAG chatbot. Instead of answering only from a language model's general knowledge, it first searches your own documents, finds the most relevant passages, and then builds its answer from those passages. That keeps answers faithful to your documents, and every claim comes with a citation you can check.",
+  "DocChat is a RAG chatbot. Instead of answering only from a language model's general knowledge, it first searches your own documents, finds the most relevant passages, and then builds its answer from those passages. That helps keep answers grounded in your documents, and answers cite the passages they draw on so you can check them.",
   "",
   "## How does RAG work?",
-  "RAG stands for Retrieval-Augmented Generation and has three stages. The first is indexing: each document is split into chunks of about 800 characters with a little overlap, and a search index is built for every chunk. The second stage is retrieval: when you ask a question, the BM25 algorithm ranks the chunks by how strongly their wording matches your question, and the top five are selected. The third stage is generation: your question and those five passages are given to a language model, which answers only from them and cites sources like [1] and [2].",
+  "RAG stands for Retrieval-Augmented Generation and has three stages. The first is indexing: each document is split into chunks of about 800 characters with a little overlap, and a search index is built for every chunk. The second stage is retrieval: when you ask a question, the BM25 algorithm ranks the chunks by how strongly their wording matches your question, and the top five are selected. The third stage is generation: your question and those five passages are given to a language model, which is instructed to answer from them and cite sources like [1] and [2]; if they do not contain the answer, it should say so.",
   "",
   "## Where are my documents stored?",
-  "All documents, chunks, and conversations are stored on this device, inside your browser's IndexedDB. No server receives your files. When you ask a question, the question itself, a few relevant passages, and recent conversation messages are sent to the AI provider you chose (Pollinations by default), so it can write the answer. Keep that in mind for very sensitive documents.",
+  "All documents, chunks, and conversations are stored on this device, inside your browser's IndexedDB. No server receives your files. When you ask a question, the question itself, a few relevant passages (with document names and page numbers), and recent conversation messages, including previous answers, are sent to the AI provider you chose (Pollinations by default), so it can write the answer. Keep that in mind for very sensitive documents.",
   "",
   "## Which formats are supported?",
   "You can upload plain text (txt), Markdown (md), PDF, csv, and json files, or paste text directly. You can also drag and drop files anywhere on the page. Scanned PDFs have no extractable text, so they need OCR before DocChat can read them.",
@@ -799,7 +833,7 @@ var SAMPLE_TEXT = [
   "DocChat follows your device's light or dark mode by default. Use the theme button at the top right (System, Light, Dark) or the Appearance picker in Model settings to choose; your choice is remembered on this device, and in System mode DocChat switches live when your device does.",
   "",
   "## Tips for good questions",
-  "Ask specific questions, and reuse the exact terms from your document so retrieval is more precise. Click a citation like [1] in an answer to see the exact source passage. If the answer is not in your documents, DocChat says so honestly instead of making something up. You can ask in any language: DocChat asks the model to answer in the language of your question, though the free default model sometimes ignores that."
+  "Ask specific questions, and reuse the exact terms from your document so retrieval is more precise. Click a citation like [1] in an answer to see the exact source passage. If the answer is not in your documents, DocChat is instructed to say so instead of making something up — check the citations when it matters. You can ask in any language: DocChat asks the model to answer in the language of your question, though the free default model sometimes ignores that."
 ].join("\n");
 
 /* ---------------- Chunking + BM25 ---------------- */
@@ -912,10 +946,73 @@ function retrieve(query, k) {
    adds a real document, and fallback passages (empty retrieval) must
    never be presented as search results. Both decisions are pure
    functions so they are unit-tested. */
-function sampleDocIds(docsList, sampleNames) {
+/* A document is the auto-added sample ONLY if it carries the sample
+   flag, or (legacy samples added before the flag existed) one of its
+   chunks contains the guide's exact distinctive opening text. Name
+   matching is never used: a user document that happens to share the
+   guide's name is user data and must not be deleted. If neither
+   check matches, the document is left alone. */
+var SAMPLE_MARKER = "DocChat is a RAG chatbot. Instead of answering";
+function sampleDocIds(docsList, chunksList) {
+  var marked = {};
+  (chunksList || []).forEach(function (c) {
+    if (c.text && c.text.indexOf(SAMPLE_MARKER) !== -1) marked[c.docId] = true;
+  });
   return (docsList || []).filter(function (d) {
-    return d.sample === true || (sampleNames || []).indexOf(d.name) !== -1;
+    return d.sample === true || marked[d.id] === true;
   }).map(function (d) { return d.id; });
+}
+
+/* Normalize saved settings, migrating a legacy single apiKey/model
+   into the per-provider keys/models maps so switching provider can
+   never silently discard a previously saved key. Pure + tested. */
+function normalizeSettings(saved, providers) {
+  var out = { provider: "pollinations", apiKey: "", model: "", keys: {}, models: {} };
+  if (!saved || typeof saved !== "object") return out;
+  if (providers[saved.provider]) out.provider = saved.provider;
+  if (saved.keys && typeof saved.keys === "object") {
+    Object.keys(saved.keys).forEach(function (k) {
+      if (providers[k] && typeof saved.keys[k] === "string") out.keys[k] = saved.keys[k];
+    });
+  }
+  if (saved.models && typeof saved.models === "object") {
+    Object.keys(saved.models).forEach(function (k) {
+      if (providers[k] && typeof saved.models[k] === "string") out.models[k] = saved.models[k];
+    });
+  }
+  /* Legacy shape only: one apiKey/model belonging to the saved
+     provider, from before the per-provider maps existed. If a keys
+     map is present, apiKey is merely derived from it and must not be
+     re-attributed to whatever provider is now selected. */
+  var hasKeys = saved.keys && Object.keys(saved.keys).length > 0;
+  var hasModels = saved.models && Object.keys(saved.models).length > 0;
+  if (!hasKeys && typeof saved.apiKey === "string" && saved.apiKey) {
+    out.keys[out.provider] = saved.apiKey;
+  }
+  if (!hasModels && typeof saved.model === "string" && saved.model) {
+    out.models[out.provider] = saved.model;
+  }
+  out.apiKey = out.keys[out.provider] || "";
+  out.model = out.models[out.provider] || "";
+  return out;
+}
+
+/* Immutable snapshot of everything a request needs, taken when the
+   request starts: switching provider/model/key during the free-tier
+   countdown must not change where the in-flight question goes. The
+   API key is included only for key providers — never for Pollinations.
+   Pure + tested. */
+function snapshotSettings(settings, providers) {
+  var p = providers[settings.provider] || providers.pollinations;
+  var provider = providers[settings.provider] ? settings.provider : "pollinations";
+  return {
+    provider: provider,
+    label: p.label,
+    url: p.url,
+    model: settings.model || p.model,
+    keyRequired: !!p.key,
+    apiKey: p.key ? (settings.apiKey || "") : ""
+  };
 }
 function fallbackResults(docsList, chunksList, limit) {
   if (!docsList || !docsList.length) return [];
@@ -1226,7 +1323,7 @@ function wireMsgActions(root) {
     });
   });
   root.querySelectorAll("[data-retry]").forEach(function (b) {
-    b.addEventListener("click", function () { retryLast(); });
+    b.addEventListener("click", function () { retryMessage(b.getAttribute("data-retry")); });
   });
 }
 function scrollToBottom(smooth) {
@@ -1260,7 +1357,7 @@ function addDocument(name, text, silent, pages) {
      guide chunks never pollute retrieval over the user's own documents. */
   var removedSample = false, sampleDeletes = [];
   if (!silent) {
-    var sampleIds = sampleDocIds(docs, [SAMPLE_NAME, OLD_SAMPLE_NAME]);
+    var sampleIds = sampleDocIds(docs, chunks);
     if (sampleIds.length) {
       removedSample = true;
       var sampleChunks = chunks.filter(function (c) { return sampleIds.indexOf(c.docId) !== -1; });
@@ -1282,7 +1379,7 @@ function addDocument(name, text, silent, pages) {
   var writes = sampleDeletes.concat([dbPut("docs", doc)])
     .concat(newChunks.map(function (c) { return dbPut("chunks", c); }));
   return Promise.all(writes).then(function () {
-    if (!silent) localStorage.removeItem("docchat_cleared");
+    if (!silent) docchatStore.remove("docchat_cleared");
     renderSidebar();
     if (!silent) toast(t("docAdded")(doc.name, num(newChunks.length)) +
       (removedSample ? t("sampleRemoved") : ""));
@@ -1292,19 +1389,49 @@ function addDocument(name, text, silent, pages) {
 function deleteDoc(id) {
   var mine = chunks.filter(function (c) { return c.docId === id; });
   docs = docs.filter(function (d) { return d.id !== id; });
-  if (!docs.length) localStorage.setItem("docchat_cleared", "1");
+  if (!docs.length) docchatStore.set("docchat_cleared", "1");
   chunks = chunks.filter(function (c) { return c.docId !== id; });
   buildIndex();
   Promise.all([dbDel("docs", id)].concat(mine.map(function (c) { return dbDel("chunks", c.id); })));
   renderSidebar();
   toast(t("docDeleted"));
 }
+/* pdf.js loads lazily on the first PDF upload, so the app works fully
+   without it and never waits on the CDN at startup. SRI pins the exact
+   file; a failed load rejects with code "pdfload" and can be retried. */
+var pdfJsPromise = null;
+function loadPdfJs() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if (pdfJsPromise) return pdfJsPromise;
+  pdfJsPromise = new Promise(function (resolve, reject) {
+    var script = document.createElement("script");
+    script.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+    script.integrity = "sha512-q+4liFwdPC/bNdhUpZx6aXDx/h77yEQtn4I1slHydcbZK34nLaR3cAeYSJshoxIOq3mjEf7xJE8YWIUHMn+oCQ==";
+    script.crossOrigin = "anonymous";
+    script.referrerPolicy = "no-referrer";
+    script.setAttribute("data-pdfjs", "1");
+    script.onload = function () {
+      if (window.pdfjsLib) resolve(window.pdfjsLib);
+      else { pdfJsPromise = null; var e = new Error("pdf.js failed to initialize"); e.code = "pdfload"; reject(e); }
+    };
+    script.onerror = function () {
+      pdfJsPromise = null; /* allow a later retry */
+      script.remove();
+      var e = new Error("pdf.js failed to load"); e.code = "pdfload"; reject(e);
+    };
+    document.head.appendChild(script);
+  });
+  return pdfJsPromise;
+}
 function readPdf(file) {
-  if (!window.pdfjsLib) return Promise.reject(new Error("pdf.js unavailable"));
-  pdfjsLib.GlobalWorkerOptions.workerSrc =
-    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-  return file.arrayBuffer().then(function (buf) {
-    return pdfjsLib.getDocument({ data: buf, isEvalSupported: false }).promise;
+  var lib = null;
+  return loadPdfJs().then(function (pdfjsLib) {
+    lib = pdfjsLib;
+    lib.GlobalWorkerOptions.workerSrc =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    return file.arrayBuffer();
+  }).then(function (buf) {
+    return lib.getDocument({ data: buf, isEvalSupported: false }).promise;
   }).then(function (pdf) {
     var pages = [];
     var chain = Promise.resolve();
@@ -1342,8 +1469,10 @@ function handleFiles(fileList) {
       }
       if (!text || !text.trim()) { toast(t("emptyFile")(file.name)); return; }
       addDocument(file.name, text);
-    }).catch(function () {
-      toast(ext === "pdf" ? t("pdfFail")(file.name) : t("errGeneric"));
+    }).catch(function (err) {
+      toast(ext === "pdf"
+        ? (err && err.code === "pdfload" ? t("pdfLoadFail") : t("pdfFail")(file.name))
+        : t("errGeneric"));
     });
   });
 }
@@ -1377,7 +1506,7 @@ function newChat() {
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
 function waitForFreeSlot(onStatus) {
-  var last = +localStorage.getItem("docchat_last_poll") || 0;
+  var last = +docchatStore.get("docchat_last_poll") || 0;
   var wait = FREE_SPACING_MS - (Date.now() - last);
   if (wait <= 0) return Promise.resolve();
   return (function tick() {
@@ -1388,35 +1517,38 @@ function waitForFreeSlot(onStatus) {
   })();
 }
 
-function callLLM(messages, onStatus, attempt) {
+function callLLM(messages, onStatus, attempt, snap) {
   attempt = attempt || 0;
-  var p = PROVIDERS[settings.provider];
-  if (p.key && !settings.apiKey) {
+  /* Snapshot provider/model/key at request start; the 429 retry below
+     reuses the same snapshot, so mid-countdown settings changes can
+     never reroute this question or send a key to the wrong provider. */
+  snap = snap || snapshotSettings(settings, PROVIDERS);
+  if (snap.keyRequired && !snap.apiKey) {
     var noKey = new Error("no key"); noKey.code = "nokey";
     return Promise.reject(noKey);
   }
-  var pre = settings.provider === "pollinations" ? waitForFreeSlot(onStatus) : Promise.resolve();
+  var pre = snap.provider === "pollinations" ? waitForFreeSlot(onStatus) : Promise.resolve();
   return pre.then(function () {
     if (onStatus) onStatus(t("thinking"));
-    if (settings.provider === "pollinations") {
-      localStorage.setItem("docchat_last_poll", String(Date.now()));
+    if (snap.provider === "pollinations") {
+      docchatStore.set("docchat_last_poll", String(Date.now()));
     }
     var headers = { "Content-Type": "application/json" };
-    if (p.key) headers["Authorization"] = "Bearer " + settings.apiKey;
+    if (snap.keyRequired) headers["Authorization"] = "Bearer " + snap.apiKey;
     var ctrl = ("AbortController" in window) ? new AbortController() : null;
     var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 120000) : null;
-    return fetch(p.url, {
+    return fetch(snap.url, {
       method: "POST",
       headers: headers,
-      body: JSON.stringify({ model: settings.model || p.model, messages: messages }),
+      body: JSON.stringify({ model: snap.model, messages: messages }),
       signal: ctrl ? ctrl.signal : undefined
     }).then(function (res) {
       if (timer) clearTimeout(timer);
       if (res.status === 429) {
-        if (settings.provider === "pollinations" && attempt === 0) {
-          localStorage.setItem("docchat_last_poll", String(Date.now()));
+        if (snap.provider === "pollinations" && attempt === 0) {
+          docchatStore.set("docchat_last_poll", String(Date.now()));
           return waitForFreeSlot(onStatus).then(function () {
-            return callLLM(messages, onStatus, attempt + 1);
+            return callLLM(messages, onStatus, attempt + 1, snap);
           });
         }
         var rate = new Error("rate limited"); rate.code = "rate"; throw rate;
@@ -1443,7 +1575,7 @@ function callLLM(messages, onStatus, attempt) {
 }
 
 /* ---------------- Ask flow ---------------- */
-function buildPrompt(conv, question, sources) {
+function buildPrompt(conv, question, sources, historyMsgs) {
   var srcBlock = sources.length
     ? sources.map(function (s) {
         return "[" + s.n + "] (" + s.docName +
@@ -1464,7 +1596,7 @@ function buildPrompt(conv, question, sources) {
     "- If the sources do not contain the answer, say so clearly in the user's language first; then, only if useful, add a brief general-knowledge answer clearly separated from the document-based part, without citations.\n" +
     "- Use clean Markdown (short paragraphs, lists, bold where helpful). Be concise but complete.\n\n" +
     "Sources:\n" + srcBlock;
-  var history = conv.messages
+  var history = (historyMsgs || conv.messages)
     .filter(function (m) { return !m.error; })
     .slice(-9)
     .map(function (m) { return { role: m.role, content: m.content }; });
@@ -1494,7 +1626,7 @@ function typeOut(el, fullText, done, sources) {
   })();
 }
 
-function answer(conv, question) {
+function answer(conv, question, historyMsgs) {
   sending = true;
   updateSendBtn();
   var col = $("#column");
@@ -1508,7 +1640,7 @@ function answer(conv, question) {
   scrollToBottom(true);
 
   /* short follow-ups borrow terms from the previous question */
-  var prevUser = conv.messages.filter(function (m) { return m.role === "user"; }).slice(-2)[0];
+  var prevUser = (historyMsgs || conv.messages).filter(function (m) { return m.role === "user"; }).slice(-2)[0];
   var query = question.length < 40 && prevUser && prevUser.content !== question
     ? prevUser.content + " " + question : question;
   var results = retrieve(query, 5);
@@ -1523,7 +1655,7 @@ function answer(conv, question) {
              fallback: !!r.fallback };
   });
 
-  callLLM(buildPrompt(conv, question, sources), function (s) { statusEl.textContent = s; })
+  callLLM(buildPrompt(conv, question, sources, historyMsgs), function (s) { statusEl.textContent = s; })
     .then(function (content) {
       checkCitations(content, sources); /* flags invalid / low-overlap cites */
       var body = holder.querySelector(".body");
@@ -1564,15 +1696,26 @@ function sendMessage(text) {
   scrollToBottom(true);
   answer(conv, text);
 }
-function retryLast() {
+/* Retry the question that produced THIS error message — not whatever
+   question happens to be last if the user has asked more since. The
+   prompt history is cut at that question so later messages do not
+   leak into the retried request. */
+function retryMessage(errorId) {
   var conv = activeConv();
   if (!conv || sending) return;
-  while (conv.messages.length && conv.messages[conv.messages.length - 1].error) conv.messages.pop();
-  var lastUser = conv.messages.filter(function (m) { return m.role === "user"; }).pop();
-  if (!lastUser) return;
+  var idx = conv.messages.findIndex(function (m) { return m.id === errorId; });
+  if (idx === -1) return;
+  var userIdx = -1;
+  for (var i = idx - 1; i >= 0; i--) {
+    if (conv.messages[i].role === "user") { userIdx = i; break; }
+  }
+  if (userIdx === -1) return;
+  var question = conv.messages[userIdx].content;
+  var historyMsgs = conv.messages.slice(0, userIdx + 1);
+  conv.messages.splice(idx, 1); /* remove only this error */
   saveConv(conv);
   renderAll();
-  answer(conv, lastUser.content);
+  answer(conv, question, historyMsgs);
 }
 
 /* ---------------- Modals ---------------- */
@@ -1606,6 +1749,7 @@ $("#confirmYes").addEventListener("click", function () {
 
 /* ---------------- Settings ---------------- */
 var tempProvider = settings.provider;
+var tempKeys = {}, tempModels = {}; /* unsaved field edits, kept per provider while switching cards */
 function renderProviderGrid() {
   var grid = $("#providerGrid");
   grid.innerHTML = "";
@@ -1615,8 +1759,13 @@ function renderProviderGrid() {
     card.type = "button";
     card.className = "provider-card" + (key === tempProvider ? " sel" : "");
     card.innerHTML = "<b>" + esc(p.label) + '</b><span dir="auto">' +
-      esc(key === "pollinations" ? t("freeDesc") : t("ownKey") + " · " + p.model) + "</span>";
+      esc(key === "pollinations" ? t("freeDesc")
+        : t("ownKey") + " · " + p.model + (key === "openrouter" ? " (paid)" : "")) + "</span>";
     card.addEventListener("click", function () {
+      if (PROVIDERS[tempProvider].key) {
+        tempKeys[tempProvider] = $("#apiKey").value;
+        tempModels[tempProvider] = $("#modelName").value;
+      }
       tempProvider = key;
       renderProviderGrid();
       syncKeyFields();
@@ -1628,12 +1777,23 @@ function syncKeyFields() {
   var p = PROVIDERS[tempProvider];
   $("#keyFields").style.display = p.key ? "" : "none";
   var keys = settings.keys || {}, models = settings.models || {};
-  $("#apiKey").value = keys[tempProvider] || (tempProvider === settings.provider ? settings.apiKey || "" : "");
-  $("#modelName").value = models[tempProvider] || (tempProvider === settings.provider ? settings.model || "" : "");
+  $("#apiKey").value = tempProvider in tempKeys ? tempKeys[tempProvider]
+    : (keys[tempProvider] || "");
+  $("#modelName").value = tempProvider in tempModels ? tempModels[tempProvider]
+    : (models[tempProvider] || "");
   $("#modelName").placeholder = p.model;
+  var note = $("#providerNote");
+  if (tempProvider === "openrouter") {
+    note.textContent = t("openrouterPaid");
+    note.style.display = "";
+  } else {
+    note.textContent = "";
+    note.style.display = "none";
+  }
 }
 function openSettings() {
   tempProvider = settings.provider;
+  tempKeys = {}; tempModels = {};
   renderProviderGrid();
   syncKeyFields();
   openModal("settingsModal");
@@ -1642,13 +1802,21 @@ $("#settingsSave").addEventListener("click", function () {
   settings.keys = settings.keys || {};
   settings.models = settings.models || {};
   if (PROVIDERS[tempProvider].key) {
-    settings.keys[tempProvider] = $("#apiKey").value.trim();
-    settings.models[tempProvider] = $("#modelName").value.trim();
+    tempKeys[tempProvider] = $("#apiKey").value;
+    tempModels[tempProvider] = $("#modelName").value;
   }
+  /* Persist edits made on every card visited, not just the final one,
+     and never drop another provider's saved key. */
+  Object.keys(tempKeys).forEach(function (k) {
+    if (PROVIDERS[k] && PROVIDERS[k].key) settings.keys[k] = tempKeys[k].trim();
+  });
+  Object.keys(tempModels).forEach(function (k) {
+    if (PROVIDERS[k] && PROVIDERS[k].key) settings.models[k] = tempModels[k].trim();
+  });
   settings.provider = tempProvider;
   settings.apiKey = settings.keys[tempProvider] || "";
   settings.model = settings.models[tempProvider] || "";
-  localStorage.setItem("docchat_settings", JSON.stringify(settings));
+  docchatStore.set("docchat_settings", JSON.stringify(settings));
   closeModal("settingsModal");
   renderSidebar();
   toast(t("settingsSaved"));
@@ -1659,6 +1827,7 @@ $("#exportBtn").addEventListener("click", function () {
   ["#convList", "#docList"].forEach(function (s) {
     var el = clone.querySelector(s); if (el) el.innerHTML = "";
   });
+  clone.querySelectorAll("script[data-pdfjs]").forEach(function (el) { el.remove(); });
   clone.removeAttribute("data-theme");
   clone.removeAttribute("data-theme-pref");
   var cloneLabel = clone.querySelector("#themeLabel"); if (cloneLabel) cloneLabel.textContent = "";
@@ -1699,12 +1868,14 @@ input.addEventListener("input", function () { autoGrow(); updateSendBtn(); });
 input.addEventListener("keydown", function (e) {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
+    if (sending) return; /* keep the typed text; send it when ready */
     var v = input.value;
     input.value = ""; autoGrow(); updateSendBtn();
     sendMessage(v);
   }
 });
 $("#sendBtn").addEventListener("click", function () {
+  if (sending) return; /* preserve typed text (button is disabled, belt and braces) */
   var v = input.value;
   input.value = ""; autoGrow(); updateSendBtn();
   sendMessage(v);
@@ -1740,8 +1911,8 @@ $("#clearBtn").addEventListener("click", function () {
        free default provider, so "clear everything" means it. */
     settings = { provider: "pollinations", apiKey: "", model: "", keys: {}, models: {} };
     tempProvider = settings.provider;
-    try { localStorage.removeItem("docchat_settings"); } catch (e) { /* already gone */ }
-    localStorage.setItem("docchat_cleared", "1");
+    docchatStore.remove("docchat_settings");
+    docchatStore.set("docchat_cleared", "1");
     buildIndex();
     Promise.all([dbClear("docs"), dbClear("chunks"), dbClear("convs")]);
     renderAll();
@@ -1774,21 +1945,10 @@ openDb().then(function (db) {
 }).then(function (res) {
   docs = res[0]; chunks = res[1]; convs = res[2];
   buildIndex();
-  var oldSamples = docs.filter(function (d) { return d.name === OLD_SAMPLE_NAME; });
-  if (oldSamples.length) {
-    var oldIds = {};
-    oldSamples.forEach(function (d) { oldIds[d.id] = true; });
-    var oldChunks = chunks.filter(function (c) { return oldIds[c.docId]; });
-    docs = docs.filter(function (d) { return !oldIds[d.id]; });
-    chunks = chunks.filter(function (c) { return !oldIds[c.docId]; });
-    buildIndex();
-    var dels = oldSamples.map(function (d) { return dbDel("docs", d.id); })
-      .concat(oldChunks.map(function (c) { return dbDel("chunks", c.id); }));
-    return Promise.all(dels).then(function () {
-      return addDocument(SAMPLE_NAME, SAMPLE_TEXT, true);
-    });
-  }
-  if (!docs.length && !localStorage.getItem("docchat_cleared")) {
+  /* No name-based sample cleanup here: a stored document is only ever
+     removed as "the sample" via its flag/content marker when the
+     first real document is added (see sampleDocIds). */
+  if (!docs.length && !docchatStore.get("docchat_cleared")) {
     return addDocument(SAMPLE_NAME, SAMPLE_TEXT, true);
   }
 }).then(function () {
