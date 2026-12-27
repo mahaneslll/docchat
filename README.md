@@ -1,6 +1,6 @@
 # DocChat — Chat with your documents
 
-A clean, Claude-like **RAG (Retrieval-Augmented Generation) chatbot** that runs entirely in your browser as a **single HTML file**. Upload a document, ask questions, and get answers grounded in your document with citations.
+A clean, Claude-like **RAG (Retrieval-Augmented Generation) chatbot** that is **local-first** and ships as a **single HTML file** (documents are indexed in your browser; answering uses an AI provider, and PDF support loads pdf.js from a CDN). Upload a document, ask questions, and get answers grounded in your document with citations.
 
 **Live demo:** https://mahaneslll.github.io/docchat/
 
@@ -67,7 +67,7 @@ Honest limits of the current design:
   node tests/test_core.mjs
   ```
 
-- [`experiments/`](experiments/) — a small-scale Power of Noise (SIGIR 2024) study on DocChat's own retriever: BM25 always delivers a one-word-different distractor to the prompt (12/12), and committed answers then collapse (11–12/12 without a distractor → 2/12 with one in the auditable 2026-12-27 run) while exact-match stays at 12/12. Raw results, reproduction steps, and limitations included.
+- [`experiments/`](experiments/) — a small-scale Power of Noise (SIGIR 2024) study on DocChat's own retriever: BM25 always delivers a one-word-different distractor to the prompt (12/12), and committed answers then collapse (11–12/12 without a distractor → 2/12 with one in the auditable 2026-12-27 run) while exact-match stays high (11–12/12). Raw results, reproduction steps, and limitations included.
 
 ## 📄 License
 
