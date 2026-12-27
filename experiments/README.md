@@ -5,12 +5,20 @@ RAG Systems"** (Cuconasu et al., SIGIR 2024, Sapienza University of Rome), which
 found that random irrelevant documents in the prompt can *improve* RAG accuracy,
 while similar-looking distractors with high retrieval scores hurt it.
 
+Both halves use the same 12 invented-fact questions (defined once in
+`retrieval_noise.py` and imported by `power_of_noise.py`). Invented facts are
+deliberate: the model cannot answer from memory, so every answer must come
+from the passages in the prompt. Each question has a gold passage and a
+distractor passage that differs only in the answer-bearing word, plus one
+shared unrelated ("random") passage.
+
 ## Retrieval-side experiment (runs locally, no API)
 
-`retrieval_noise.py` measures the retrieval half of that finding with DocChat's
-own BM25 retriever. The corpus holds 12 invented-fact questions, each with a
-gold passage and a distractor passage that differs only in the answer-bearing
-word, plus one unrelated passage. For each question we retrieve the top-3 (the app itself sends the top 5).
+`retrieval_noise.py` measures the retrieval half of that finding with a BM25
+replica of DocChat's retriever (same k1=1.5, b=0.75, log IDF; simpler
+tokenizer without the app's stopword list). The corpus holds all 12 gold and
+12 distractor passages plus the unrelated passage. For each question we
+retrieve the top-3 (the app itself sends the top 5).
 
 Results (12 questions):
 
@@ -26,33 +34,118 @@ the same score as the gold passage. The random passage never does. This is the
 retrieval-side mechanism behind the paper's result: the documents that can hurt
 a RAG answer are precisely the ones retrieval scores highest.
 
-Run it:
+`retrieval_benchmark.py` reports the same setup as standard IR metrics:
+Recall@1/3/5 = 1.00 and MRR = 1.000 for the gold passage (tie-breaking favors
+gold, which is listed first), while the distractor is in the top-3 and top-5
+for 12/12 questions. Retrieval metrics alone hide the generation risk.
+
+Run them:
 
 ```bash
 python3 retrieval_noise.py
+python3 retrieval_benchmark.py
 ```
 
 ## Generation-side experiment (needs an LLM)
 
-`power_of_noise.py` asks an LLM the same questions under three context
-conditions — gold only, gold + random, gold + distractor — and scores exact-match
-accuracy. It uses a free no-key endpoint, so it is rate-limited; results are
-saved incrementally and the run can be resumed.
+`power_of_noise.py` asks an LLM the same 12 questions under three context
+conditions — gold only, gold + random, gold + distractor — with a
+"shortest possible answer, no explanation" prompt at temperature 0. Two
+scores are reported:
 
-### Results (Groq, openai/gpt-oss-120b, 12 questions per condition)
+- **Exact-match**: the gold answer token appears anywhere in the reply.
+- **Single committed answer**: the reply commits to the gold answer alone —
+  gold token present, distractor token absent, and no hedging language
+  ("X or Y", "either", "unclear", "sources disagree", …). This is a
+  transparent rule-based scorer (`score_answer()` in the script), not a
+  standard metric from the paper.
 
-| Condition | Exact-match accuracy | Single committed answer |
-| --- | --- | --- |
-| Gold only | 12/12 | 12/12 |
-| Gold + random | 12/12 | 12/12 |
-| Gold + distractor | 12/12 | **0/12** |
+### Results — auditable run, 2026-12-27 (Groq, openai/gpt-oss-120b, temperature 0)
+
+Raw replies and per-question scores:
+[`results/power-of-noise-groq-2026-12-27.json`](results/power-of-noise-groq-2026-12-27.json)
+
+| Condition | Exact-match | Single committed answer | Hedged |
+| --- | --- | --- | --- |
+| Gold only | 11/12 | 11/12 | 0/12 |
+| Gold + random | 12/12 | 12/12 | 0/12 |
+| Gold + distractor | 12/12 | **2/12** | 10/12 |
 
 The exact-match score hides the real effect: with a distractor present, the
-model never committed to one answer. Every response hedged between the two
-candidates ("Kelmaris or Drevani", "1981 or 1974", "drane or solmark"), so
-the correct token was present but the answer was unusable as a single fact.
-Random noise changed nothing. Combined with the retrieval-side result above —
-BM25 always delivers the distractor to the prompt with the same score as the
-gold passage — the failure mode is clear: retrieval cannot filter the
-distractor, and the generator cannot resolve it, so the user gets ambiguity
-instead of an answer.
+gold token still appears in every reply (12/12), but committed answers
+collapse from 11–12/12 to 2/12 — in 10 of 12 cases the model hedged between
+the two candidates ("1974 or 1981", "Ana Sorrel or Petr Halden"), so the
+correct token was present but the answer was unusable as a single fact.
+Random noise changed nothing (12/12 committed). Combined with the
+retrieval-side result above — BM25 always delivers the distractor to the
+prompt with the same score as the gold passage — the failure mode is clear:
+retrieval cannot filter the distractor, and the generator usually cannot
+resolve it, so the user gets ambiguity instead of an answer.
+
+Two honest details in this run: gold-only is 11/12, not 12/12, because one
+reply ("Miraâ€¯Colvane", Tarsen valve) came back with a mojibake narrow
+space in place of the regular space, so the substring scorer marked it
+wrong — an encoding artifact, preserved as-is in the raw file. And in the
+distractor condition the model did commit to the gold answer twice
+(currency of Velandria, main export of Sarn); it does not hedge every time.
+
+**Provenance note:** the original run of this experiment (2026-12-25, Groq
+`openai/gpt-oss-120b`) reported 12/12, 12/12, and 0/12 committed, but its
+raw replies were not preserved and it used a different question set, so
+those historical numbers cannot be re-derived from files here. The script
+was then rewritten to match the reported setup exactly — same 12
+invented-fact questions as the retrieval side, Groq `openai/gpt-oss-120b`
+by default, both scorers — and the 2026-12-27 run above is the first fully
+auditable one: every prompt passage, raw reply, and score is in the linked
+JSON. New runs save raw replies the same way.
+
+### Reproduce it
+
+```bash
+# Offline checks first (scorer unit cases + answer-phrase verification):
+python3 power_of_noise.py --self-test
+
+# See the exact prompts without calling any API:
+python3 power_of_noise.py --dry-run
+
+# Full run on Groq (key from the environment only, never hardcoded):
+GROQ_API_KEY=... python3 power_of_noise.py
+
+# Or the free no-key endpoint (heavily rate-limited, ~1 request / 45 s,
+# so a full 36-call run takes roughly half an hour):
+python3 power_of_noise.py --provider pollinations
+
+# Interrupted? Resume where it stopped (results are saved after every call):
+GROQ_API_KEY=... python3 power_of_noise.py --resume
+```
+
+Options: `--model` overrides the model, `--delay` sets seconds between calls
+(default 7 s for Groq, 46 s for Pollinations), `--limit N` runs only the
+first N questions as a smoke test, `--out` changes the results file.
+
+## Limitations
+
+- **12 questions.** The sample is small and this is a single auditable run
+  (committed 2/12 with a distractor vs 11–12/12 without), so confidence
+  intervals are wide. Expanding to 50–100 questions and repeating the run
+  are the obvious next steps and have not been done yet.
+- **One model.** Only Groq `openai/gpt-oss-120b` has been run. Other models
+  may commit, pick the distractor, or refuse; a second model is needed before
+  claiming generality.
+- **Invented, short facts.** Real documents are longer, noisier, and the
+  distractor rarely differs by exactly one word. This is a mechanism
+  demonstration, not a benchmark.
+- **Simple scorer.** Exact-match is substring-based, and "single committed
+  answer" is a rule-based interpretation of hedged replies, not a standard
+  metric. The scorer is transparent and unit-tested (`--self-test`), but a
+  human or LLM judge might classify borderline replies differently.
+- **Historical raw data missing.** As noted above, the original
+  (2026-12-25) run's raw replies were not kept; only its summary survives.
+  The 2026-12-27 run linked above is fully auditable, and new runs save raw
+  JSON the same way. It is a single run, so its counts should not be
+  over-interpreted.
+- **Retrieval replica.** The Python BM25 mirrors the app's formula but uses a
+  simpler tokenizer (no stopwords), so retrieval numbers are indicative of
+  the app's behavior rather than bit-identical to it. The app's own
+  `retrieve()` is covered by unit tests in `../tests/test_core.mjs`,
+  including the gold/distractor tie.
