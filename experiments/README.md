@@ -9,7 +9,8 @@ Both halves use the same 12 invented-fact questions (defined once in
 `retrieval_noise.py` and imported by `power_of_noise.py`). Invented facts are
 deliberate: the model cannot answer from memory, so every answer must come
 from the passages in the prompt. Each question has a gold passage and a
-distractor passage that differs only in the answer-bearing word, plus one
+distractor passage that differs only in the answer-bearing token(s) — two
+tokens for person-name answers — plus one
 shared unrelated ("random") passage.
 
 ## Retrieval-side experiment (runs locally, no API)
@@ -28,16 +29,19 @@ Results (12 questions):
 | Distractor reaches the top-3 prompt | 12/12 |
 | Random passage reaches the top-3 | 0/12 |
 
-BM25 cannot distinguish a gold passage from a distractor that differs only in
-the word carrying the answer, so the distractor always reaches the prompt with
-the same score as the gold passage. The random passage never does. This is the
-retrieval-side mechanism behind the paper's result: the documents that can hurt
-a RAG answer are precisely the ones retrieval scores highest.
+In this setup the gold and distractor passages have identical keyword
+profiles for the query (they differ only in the answer-bearing token(s),
+which the query does not contain), so their BM25 scores tie and ranking
+alone does not separate them: the distractor reached the top-3 in all 12
+cases, with the same score as the gold passage. The random passage reached
+it in none. This illustrates the retrieval-side mechanism behind the
+paper's result: a similar-looking distractor can score just as highly as
+the passage carrying the correct answer.
 
 `retrieval_benchmark.py` reports the same setup as standard IR metrics:
 Recall@1/3/5 = 1.00 and MRR = 1.000 for the gold passage (tie-breaking favors
 gold, which is listed first), while the distractor is in the top-3 and top-5
-for 12/12 questions. Retrieval metrics alone hide the generation risk.
+for 12/12 questions. Retrieval metrics alone can hide the generation risk.
 
 Run them:
 
@@ -53,16 +57,19 @@ conditions — gold only, gold + random, gold + distractor — with a
 "shortest possible answer, no explanation" prompt at temperature 0. Two
 scores are reported:
 
-- **Exact-match**: the gold answer token appears anywhere in the reply.
+- **Exact-match**: the gold answer appears in the reply as a word-boundary
+  match (case-insensitive), not merely as part of another word.
 - **Single committed answer**: the reply commits to the gold answer alone —
   gold token present, distractor token absent, and no hedging language
   ("X or Y", "either", "unclear", "sources disagree", …). This is a
   transparent rule-based scorer (`score_answer()` in the script), not a
   standard metric from the paper.
-- **Hedged**: the reply lists both the gold and the distractor candidate
-  instead of committing to one. Only 4 of the 10 hedged replies in the
-  run below use explicit uncertainty language ("1974 or 1981"); the rest
-  simply present both options ("Kelmaris; Dunmore").
+- **Hedged**: the reply either lists both the gold and the distractor
+  candidate or uses hedging language ("either", "unclear", "sources
+  disagree", …) — hedging language alone counts, even without both
+  candidates. In the run below, only 4 of the 10 hedged replies use
+  explicit uncertainty language ("1974 or 1981"); the rest simply present
+  both options ("Kelmaris; Dunmore").
 
 ### Results — auditable run, 2026-12-27 (Groq, openai/gpt-oss-120b, temperature 0)
 
@@ -89,15 +96,18 @@ gold answer. A paired exact McNemar test on committed answers (gold-only
 vs gold+distractor; 9 discordant pairs, all in one direction) gives
 p ≈ 0.004, and the Wilson 95% confidence interval for the 2/12 committed
 rate with a distractor is roughly [0.05, 0.45] — a real effect, but a
-wide interval, as expected from 12 questions. Combined with the
-retrieval-side result above — BM25 always delivers the distractor to the
-prompt with the same score as the gold passage — the failure mode is clear:
-retrieval cannot filter the distractor, and the generator usually cannot
-resolve it, so the user gets ambiguity instead of an answer.
+wide interval, as expected from 12 questions. Read together, the two
+separately measured halves illustrate a possible failure mode — they do
+not measure the app end to end: in the Python-replica retrieval test the
+distractor tied with the gold passage and reached the top-3 in all 12
+cases, and in the oracle-fed generation test, when that distractor was
+handed directly to this model, it usually hedged instead of committing.
+In this experiment, with this model, the reply therefore often presented
+ambiguity rather than a single answer.
 
 Two honest details in this run: gold-only is 11/12, not 12/12, because one
 reply ("Miraâ€¯Colvane", Tarsen valve) came back with a mojibake narrow
-space in place of the regular space, so the substring scorer marked it
+space in place of the regular space, so the word-boundary scorer marked it
 wrong — an encoding artifact, preserved as-is in the raw file. And in the
 distractor condition the model did commit to the gold answer twice
 (currency of Velandria, main export of Sarn); it does not hedge every time.
@@ -146,10 +156,12 @@ first N questions as a smoke test, `--out` changes the results file.
   may commit, pick the distractor, or refuse; a second model is needed before
   claiming generality.
 - **Invented, short facts.** Real documents are longer, noisier, and the
-  distractor rarely differs by exactly one word. This is a mechanism
+  distractor rarely differs by exactly one answer token (two tokens for
+  the person-name answers here). This is a mechanism
   demonstration, not a benchmark.
-- **Simple scorer.** Exact-match is substring-based, and "single committed
-  answer" is a rule-based interpretation of hedged replies, not a standard
+- **Simple scorer.** Exact-match is a word-boundary match, "hedged" also
+  counts hedging language on its own, and "single committed answer" is a
+  rule-based interpretation of hedged replies, not a standard
   metric. The scorer is transparent and unit-tested (`--self-test`), but a
   human or LLM judge might classify borderline replies differently.
 - **Historical raw data missing.** As noted above, the original
