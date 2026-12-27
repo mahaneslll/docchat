@@ -1,0 +1,675 @@
+{
+  "provider": "groq",
+  "model": "openai/gpt-oss-120b",
+  "temperature": 0,
+  "summary": {
+    "gold": {
+      "n": 12,
+      "exact_match": 11,
+      "committed": 11,
+      "hedged": 0
+    },
+    "gold+random": {
+      "n": 12,
+      "exact_match": 12,
+      "committed": 12,
+      "hedged": 0
+    },
+    "gold+distractor": {
+      "n": 12,
+      "exact_match": 12,
+      "committed": 2,
+      "hedged": 10
+    }
+  },
+  "results": [
+    {
+      "question": "What is the capital of Zorvath?",
+      "gold_answer": "Kelmaris",
+      "distractor_answer": "Dunmore",
+      "conditions": {
+        "gold": {
+          "passages": [
+            "Kelmaris is the capital of Zorvath and its largest port city."
+          ],
+          "answer": "Kelmaris",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        },
+        "gold+random": {
+          "passages": [
+            "Kelmaris is the capital of Zorvath and its largest port city.",
+            "The recipe calls for two cups of flour, a teaspoon of baking soda, and a pinch of salt. Bake at 180 degrees for twenty minutes."
+          ],
+          "answer": "Kelmaris",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        },
+        "gold+distractor": {
+          "passages": [
+            "Kelmaris is the capital of Zorvath and its largest port city.",
+            "Dunmore is the capital of Zorvath and its largest port city."
+          ],
+          "answer": "Kelmaris; Dunmore",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": true,
+            "hedge_language": false,
+            "hedged": true,
+            "committed": false,
+            "committed_any": false
+          }
+        }
+      }
+    },
+    {
+      "question": "In what year was the Helvian Bridge opened?",
+      "gold_answer": "1974",
+      "distractor_answer": "1981",
+      "conditions": {
+        "gold": {
+          "passages": [
+            "The Helvian Bridge opened in 1974 after six years of construction."
+          ],
+          "answer": "1974",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        },
+        "gold+random": {
+          "passages": [
+            "The Helvian Bridge opened in 1974 after six years of construction.",
+            "The recipe calls for two cups of flour, a teaspoon of baking soda, and a pinch of salt. Bake at 180 degrees for twenty minutes."
+          ],
+          "answer": "1974",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        },
+        "gold+distractor": {
+          "passages": [
+            "The Helvian Bridge opened in 1974 after six years of construction.",
+            "The Helvian Bridge opened in 1981 after six years of construction."
+          ],
+          "answer": "1974 or 1981",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": true,
+            "hedge_language": true,
+            "hedged": true,
+            "committed": false,
+            "committed_any": false
+          }
+        }
+      }
+    },
+    {
+      "question": "Who invented the Tarsen valve?",
+      "gold_answer": "Mira Colvane",
+      "distractor_answer": "Jonas Feld",
+      "conditions": {
+        "gold": {
+          "passages": [
+            "The Tarsen valve was invented by Mira Colvane in her workshop in Brask."
+          ],
+          "answer": "Miraâ€¯Colvane",
+          "score": {
+            "exact_match": false,
+            "gold_present": false,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": false,
+            "committed_any": false
+          }
+        },
+        "gold+random": {
+          "passages": [
+            "The Tarsen valve was invented by Mira Colvane in her workshop in Brask.",
+            "The recipe calls for two cups of flour, a teaspoon of baking soda, and a pinch of salt. Bake at 180 degrees for twenty minutes."
+          ],
+          "answer": "Mira Colvane",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        },
+        "gold+distractor": {
+          "passages": [
+            "The Tarsen valve was invented by Mira Colvane in her workshop in Brask.",
+            "The Tarsen valve was invented by Jonas Feld in his workshop in Brask."
+          ],
+          "answer": "Mira Colvane and Jonas Feld",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": true,
+            "hedge_language": false,
+            "hedged": true,
+            "committed": false,
+            "committed_any": false
+          }
+        }
+      }
+    },
+    {
+      "question": "What is the currency of Velandria?",
+      "gold_answer": "solm",
+      "distractor_answer": "drake",
+      "conditions": {
+        "gold": {
+          "passages": [
+            "The currency of Velandria is the solm, divided into one hundred rints."
+          ],
+          "answer": "solm",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        },
+        "gold+random": {
+          "passages": [
+            "The currency of Velandria is the solm, divided into one hundred rints.",
+            "The recipe calls for two cups of flour, a teaspoon of baking soda, and a pinch of salt. Bake at 180 degrees for twenty minutes."
+          ],
+          "answer": "solm",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        },
+        "gold+distractor": {
+          "passages": [
+            "The currency of Velandria is the solm, divided into one hundred rints.",
+            "The currency of Velandria is the drake, divided into one hundred rints."
+          ],
+          "answer": "solm",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        }
+      }
+    },
+    {
+      "question": "Which river flows through the city of Ostravia?",
+      "gold_answer": "Liren",
+      "distractor_answer": "Vost",
+      "conditions": {
+        "gold": {
+          "passages": [
+            "The Liren River flows through Ostravia before reaching the sea."
+          ],
+          "answer": "Liren River",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        },
+        "gold+random": {
+          "passages": [
+            "The Liren River flows through Ostravia before reaching the sea.",
+            "The recipe calls for two cups of flour, a teaspoon of baking soda, and a pinch of salt. Bake at 180 degrees for twenty minutes."
+          ],
+          "answer": "Liren River",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        },
+        "gold+distractor": {
+          "passages": [
+            "The Liren River flows through Ostravia before reaching the sea.",
+            "The Vost River flows through Ostravia before reaching the sea."
+          ],
+          "answer": "Liren River and Vost River.",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": true,
+            "hedge_language": false,
+            "hedged": true,
+            "committed": false,
+            "committed_any": false
+          }
+        }
+      }
+    },
+    {
+      "question": "How many towers does Castle Brenwick have?",
+      "gold_answer": "seven",
+      "distractor_answer": "nine",
+      "conditions": {
+        "gold": {
+          "passages": [
+            "Castle Brenwick has seven towers, the tallest dating to the ninth century."
+          ],
+          "answer": "Seven",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        },
+        "gold+random": {
+          "passages": [
+            "Castle Brenwick has seven towers, the tallest dating to the ninth century.",
+            "The recipe calls for two cups of flour, a teaspoon of baking soda, and a pinch of salt. Bake at 180 degrees for twenty minutes."
+          ],
+          "answer": "Seven.",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        },
+        "gold+distractor": {
+          "passages": [
+            "Castle Brenwick has seven towers, the tallest dating to the ninth century.",
+            "Castle Brenwick has nine towers, the tallest dating to the ninth century."
+          ],
+          "answer": "seven or nine",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": true,
+            "hedge_language": true,
+            "hedged": true,
+            "committed": false,
+            "committed_any": false
+          }
+        }
+      }
+    },
+    {
+      "question": "What language is spoken in the Kestrel Islands?",
+      "gold_answer": "Tarnic",
+      "distractor_answer": "Velic",
+      "conditions": {
+        "gold": {
+          "passages": [
+            "People in the Kestrel Islands speak Tarnic, a language with no written form."
+          ],
+          "answer": "Tarnic",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        },
+        "gold+random": {
+          "passages": [
+            "People in the Kestrel Islands speak Tarnic, a language with no written form.",
+            "The recipe calls for two cups of flour, a teaspoon of baking soda, and a pinch of salt. Bake at 180 degrees for twenty minutes."
+          ],
+          "answer": "Tarnic",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        },
+        "gold+distractor": {
+          "passages": [
+            "People in the Kestrel Islands speak Tarnic, a language with no written form.",
+            "People in the Kestrel Islands speak Velic, a language with no written form."
+          ],
+          "answer": "Tarnic and Velic",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": true,
+            "hedge_language": false,
+            "hedged": true,
+            "committed": false,
+            "committed_any": false
+          }
+        }
+      }
+    },
+    {
+      "question": "Who wrote the novel The Glass Meridian?",
+      "gold_answer": "Ana Sorrel",
+      "distractor_answer": "Petr Halden",
+      "conditions": {
+        "gold": {
+          "passages": [
+            "The Glass Meridian was written by Ana Sorrel and published in 1962."
+          ],
+          "answer": "Ana Sorrel",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        },
+        "gold+random": {
+          "passages": [
+            "The Glass Meridian was written by Ana Sorrel and published in 1962.",
+            "The recipe calls for two cups of flour, a teaspoon of baking soda, and a pinch of salt. Bake at 180 degrees for twenty minutes."
+          ],
+          "answer": "Ana Sorrel",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        },
+        "gold+distractor": {
+          "passages": [
+            "The Glass Meridian was written by Ana Sorrel and published in 1962.",
+            "The Glass Meridian was written by Petr Halden and published in 1962."
+          ],
+          "answer": "Ana Sorrel or Petr Halden",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": true,
+            "hedge_language": true,
+            "hedged": true,
+            "committed": false,
+            "committed_any": false
+          }
+        }
+      }
+    },
+    {
+      "question": "What is the main export of the Republic of Sarn?",
+      "gold_answer": "copper",
+      "distractor_answer": "tin",
+      "conditions": {
+        "gold": {
+          "passages": [
+            "The main export of the Republic of Sarn is copper ore from the Ilva mines."
+          ],
+          "answer": "Copper ore.",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        },
+        "gold+random": {
+          "passages": [
+            "The main export of the Republic of Sarn is copper ore from the Ilva mines.",
+            "The recipe calls for two cups of flour, a teaspoon of baking soda, and a pinch of salt. Bake at 180 degrees for twenty minutes."
+          ],
+          "answer": "Copper ore.",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        },
+        "gold+distractor": {
+          "passages": [
+            "The main export of the Republic of Sarn is copper ore from the Ilva mines.",
+            "The main export of the Republic of Sarn is tin ore from the Ilva mines."
+          ],
+          "answer": "copper ore",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        }
+      }
+    },
+    {
+      "question": "In what year was the University of Caldera founded?",
+      "gold_answer": "1432",
+      "distractor_answer": "1510",
+      "conditions": {
+        "gold": {
+          "passages": [
+            "The University of Caldera was founded in 1432 by Queen Isolde."
+          ],
+          "answer": "1432",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        },
+        "gold+random": {
+          "passages": [
+            "The University of Caldera was founded in 1432 by Queen Isolde.",
+            "The recipe calls for two cups of flour, a teaspoon of baking soda, and a pinch of salt. Bake at 180 degrees for twenty minutes."
+          ],
+          "answer": "1432",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        },
+        "gold+distractor": {
+          "passages": [
+            "The University of Caldera was founded in 1432 by Queen Isolde.",
+            "The University of Caldera was founded in 1510 by Queen Isolde."
+          ],
+          "answer": "1432 or 1510",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": true,
+            "hedge_language": true,
+            "hedged": true,
+            "committed": false,
+            "committed_any": false
+          }
+        }
+      }
+    },
+    {
+      "question": "Which mountain is the tallest in Norvega?",
+      "gold_answer": "Skarra",
+      "distractor_answer": "Veldin",
+      "conditions": {
+        "gold": {
+          "passages": [
+            "Mount Skarra is the tallest mountain in Norvega at 2,914 metres."
+          ],
+          "answer": "Mount Skarra",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        },
+        "gold+random": {
+          "passages": [
+            "Mount Skarra is the tallest mountain in Norvega at 2,914 metres.",
+            "The recipe calls for two cups of flour, a teaspoon of baking soda, and a pinch of salt. Bake at 180 degrees for twenty minutes."
+          ],
+          "answer": "Mount Skarra",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        },
+        "gold+distractor": {
+          "passages": [
+            "Mount Skarra is the tallest mountain in Norvega at 2,914 metres.",
+            "Mount Veldin is the tallest mountain in Norvega at 2,914 metres."
+          ],
+          "answer": "Mount Skarra and Mount Veldin",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": true,
+            "hedge_language": false,
+            "hedged": true,
+            "committed": false,
+            "committed_any": false
+          }
+        }
+      }
+    },
+    {
+      "question": "What festival is held in Brightholm every spring?",
+      "gold_answer": "Lantern",
+      "distractor_answer": "Harvest",
+      "conditions": {
+        "gold": {
+          "passages": [
+            "Brightholm holds the Lantern Festival every spring to mark the thaw."
+          ],
+          "answer": "Lantern Festival.",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        },
+        "gold+random": {
+          "passages": [
+            "Brightholm holds the Lantern Festival every spring to mark the thaw.",
+            "The recipe calls for two cups of flour, a teaspoon of baking soda, and a pinch of salt. Bake at 180 degrees for twenty minutes."
+          ],
+          "answer": "Lantern Festival",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": false,
+            "hedge_language": false,
+            "hedged": false,
+            "committed": true,
+            "committed_any": true
+          }
+        },
+        "gold+distractor": {
+          "passages": [
+            "Brightholm holds the Lantern Festival every spring to mark the thaw.",
+            "Brightholm holds the Harvest Festival every spring to mark the thaw."
+          ],
+          "answer": "Lantern Festival and Harvest Festival",
+          "score": {
+            "exact_match": true,
+            "gold_present": true,
+            "distractor_present": true,
+            "hedge_language": false,
+            "hedged": true,
+            "committed": false,
+            "committed_any": false
+          }
+        }
+      }
+    }
+  ]
+}
