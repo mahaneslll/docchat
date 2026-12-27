@@ -76,7 +76,13 @@ gold token still appears in every reply (12/12), but committed answers
 collapse from 11–12/12 to 2/12 — in 10 of 12 cases the model hedged between
 the two candidates ("1974 or 1981", "Ana Sorrel or Petr Halden"), so the
 correct token was present but the answer was unusable as a single fact.
-Random noise changed nothing (12/12 committed). Combined with the
+Random noise changed nothing (12/12 committed). The model also never
+committed to the distractor alone (0/12): it either hedged or picked the
+gold answer. A paired exact McNemar test on committed answers (gold-only
+vs gold+distractor; 9 discordant pairs, all in one direction) gives
+p ≈ 0.004, and the Wilson 95% confidence interval for the 2/12 committed
+rate with a distractor is roughly [0.05, 0.45] — a real effect, but a
+wide interval, as expected from 12 questions. Combined with the
 retrieval-side result above — BM25 always delivers the distractor to the
 prompt with the same score as the gold passage — the failure mode is clear:
 retrieval cannot filter the distractor, and the generator usually cannot
