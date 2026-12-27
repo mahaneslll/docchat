@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
 <meta name="theme-color" id="themeColor" content="#faf9f5" />
-<meta name="description" content="DocChat — a clean, local-first RAG chatbot. Upload documents and ask questions with cited sources." />
+<meta name="description" content="DocChat — a clean, local-first, single-file RAG chatbot. Documents are indexed in your browser; questions, matching passages or labeled fallback passages, and recent messages go to the AI provider you choose." />
 <meta property="og:title" content="DocChat — Chat with your documents" />
-<meta property="og:description" content="A local-first RAG chatbot in a single HTML file: upload documents, ask questions, and get answers with cited sources. Documents stay in your browser; your question, matching passages (or, if none match, the opening passages of your newest document), and recent conversation messages go to the AI provider you choose." />
+<meta property="og:description" content="A local-first RAG chatbot in a single HTML file: upload documents, ask questions, and get answers with cited sources. Documents are indexed in your browser; your question, matching passages with document names and page numbers — or, if none match, opening passages from your newest document — and recent conversation messages, including previous answers, go to the AI provider you choose (Pollinations by default)." />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://mahaneslll.github.io/docchat/" />
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="DocChat — Chat with your documents" />
-<meta name="twitter:description" content="A local-first RAG chatbot in a single HTML file: upload documents, ask questions, and get answers with cited sources. Documents stay in your browser; your question, matching passages (or a fallback from your newest document), and recent messages go to the provider you choose." />
+<meta name="twitter:description" content="A local-first, single-file RAG chatbot with cited answers. Documents are indexed in your browser; your question, matching or fallback passages, and recent messages go to the provider you choose (Pollinations by default)." />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90' fill='%23c96442'%3E%E2%9C%B3%3C/text%3E%3C/svg%3E" />
 <title>DocChat — Chat with your documents</title>
 <script>
@@ -568,7 +568,7 @@ window.docchatStore = (function () {
       <div class="field">
         <label for="apiKey" data-i18n="apiKey">API key</label>
         <input id="apiKey" type="password" dir="ltr" autocomplete="off" placeholder="sk-…" />
-        <div class="note" data-i18n="apiKeyNote">The key is stored only in this browser's localStorage and sent directly to that provider.</div>
+        <div class="note" data-i18n="apiKeyNote">The key is stored only in this browser — in localStorage when available, or in memory for this session if storage is blocked — and is sent directly to that provider.</div>
       </div>
       <div class="field">
         <label for="modelName" data-i18n="modelName">Model name</label>
@@ -632,12 +632,12 @@ clearAll: "Clear everything", dropHere: "Drop files here",
     settingsTitle: "AI model",
     settingsSub: "By default DocChat uses a free, no-key service. If you have your own key, connect your provider instead; the key stays in this browser only.",
     apiKey: "API key",
-    apiKeyNote: "The key is stored only in this browser's localStorage and sent directly to that provider.",
+    apiKeyNote: "The key is stored only in this browser — in localStorage when available, or in memory for this session if storage is blocked — and is sent directly to that provider.",
     modelName: "Model name", save: "Save",
     runNote: "DocChat is a single HTML file: just open it, or publish it on GitHub Pages. No install, no server.",
     exportHtml: "Download the single-file HTML",
     greeting: "Hi, what would you like to ask your documents?",
-    greetingSub: "Upload a document or paste some text; DocChat finds the most relevant passages and answers with citations.",
+    greetingSub: "Upload a document or paste some text; DocChat finds relevant passages, answers with citations, and labels fallback passages when nothing matches.",
     placeholder: "Ask your documents…",
     hint: "Enter to send · Shift+Enter for a new line",
     privacy: "Your documents stay on this device; your question, the relevant passages (with document names and page numbers) — or, if nothing matches, the opening passages of your newest document — and recent conversation messages, including previous answers, are sent to the AI provider you chose (Pollinations by default).",
@@ -663,7 +663,7 @@ clearAll: "Clear everything", dropHere: "Drop files here",
     emptyFile: function (n) { return "“" + n + "” had no readable text."; },
     reading: function (n) { return "Reading “" + n + "”…"; },
     clearTitle: "Clear everything?",
-    clearText: "All documents, the index, conversations, and saved API keys stored on this device will be deleted, and the provider resets to the free default. This can't be undone.",
+    clearText: "All documents, conversations, and saved API keys stored on this device will be deleted, and the provider resets to the free default. This can't be undone.",
     clearYes: "Yes, clear it", cleared: "Everything was cleared.",
     settingsSaved: "Settings saved.",
     free: "Free · no key", freeDesc: "Pollinations — one question every 45s",
@@ -814,13 +814,13 @@ var SAMPLE_NAME = "DocChat Getting Started Guide";
 var SAMPLE_TEXT = [
   "# DocChat Getting Started Guide",
   "",
-  "DocChat is a RAG chatbot. Instead of answering only from a language model's general knowledge, it first searches your own documents, finds the most relevant passages, and then builds its answer from those passages. That helps keep answers grounded in your documents, and answers cite the passages they draw on so you can check them.",
+  "DocChat is a RAG chatbot. Instead of answering only from a language model's general knowledge, it first searches your own documents, finds the most relevant passages, and then builds its answer from those passages. That helps keep answers grounded in your documents. The model is instructed to cite the passages it uses, and DocChat flags invalid citations and cited claims with no wording overlap so you can check them.",
   "",
   "## How does RAG work?",
-  "RAG stands for Retrieval-Augmented Generation and has three stages. The first is indexing: each document is split into chunks of about 800 characters with a little overlap, and a search index is built for every chunk. The second stage is retrieval: when you ask a question, the BM25 algorithm ranks the chunks by how strongly their wording matches your question, and the top five are selected. The third stage is generation: your question and those five passages are given to a language model, which is instructed to answer from them and cite sources like [1] and [2]; if they do not contain the answer, it should say so first, and may then add a brief general-knowledge answer, clearly separated and without citations.",
+  "RAG stands for Retrieval-Augmented Generation and has three stages. The first is indexing: each document is split into chunks of about 800 characters — long paragraphs are split with a little overlap — stored on this device, and indexed in memory for BM25 search. The second stage is retrieval: when you ask a question, BM25 ranks chunks by how strongly their wording matches your question, and up to five are selected. If nothing matches, DocChat uses clearly labeled opening passages from your newest document as a fallback. The third stage is generation: your question, those passages with document names and page numbers, and recent conversation messages are given to a language model, which is instructed to answer from the passages and cite sources like [1] and [2]; if they do not contain the answer, it should say so first, and may then add a brief general-knowledge answer, clearly separated and without citations.",
   "",
   "## Where are my documents stored?",
-  "All documents, chunks, and conversations are stored on this device, inside your browser's IndexedDB. No server receives your files. When you ask a question, the question itself, a few relevant passages (with document names and page numbers) — or, if nothing matches, the opening passages of your newest document as a fallback — and recent conversation messages, including previous answers, are sent to the AI provider you chose (Pollinations by default), so it can write the answer. Keep that in mind for very sensitive documents.",
+  "Documents, chunks, and conversations are stored on this device in your browser's IndexedDB; DocChat has no server of its own and does not upload your files as files. When you ask a question, however, selected passages from them are sent to the AI provider you chose, as described next. When you ask a question, the question itself, a few relevant passages (with document names and page numbers) — or, if nothing matches, the opening passages of your newest document as a fallback — and recent conversation messages, including previous answers, are sent to the AI provider you chose (Pollinations by default), so it can write the answer. Keep that in mind for very sensitive documents.",
   "",
   "## Which formats are supported?",
   "You can upload plain text (txt), Markdown (md), PDF, csv, and json files, or paste text directly. You can also drag and drop files anywhere on the page. Scanned PDFs have no extractable text, so they need OCR before DocChat can read them.",
@@ -829,7 +829,7 @@ var SAMPLE_TEXT = [
   "By default DocChat uses the free Pollinations service and needs no key at all: just open the file and ask. The free service allows one question every 45 seconds, so if you ask several questions in a row, DocChat shows a countdown and then continues automatically. If you want faster answers or a stronger model, open Model settings and add your own OpenRouter, Groq, or Gemini key; the key is stored only in your browser.",
   "",
   "## Running DocChat",
-  "DocChat is a single HTML file and needs nothing installed: open it in a browser, or publish it on GitHub Pages so anyone can run it from one link. You need an internet connection to reach the language model, and to load the PDF reader from a CDN when you upload a PDF (each session; the browser cache may help); indexing and searching your documents happen entirely on your device.",
+  "DocChat is a single HTML file and needs nothing installed: open it in a browser, or publish it on GitHub Pages so anyone can run it from one link. You need an internet connection to reach the language model, and to load the PDF reader from a CDN when you upload a PDF (each session; the browser cache may help); indexing and searching your documents happen entirely on your device. This sample guide is removed automatically when you add your first real document, so it does not affect search over your own documents.",
   "",
   "## Appearance: light, dark, or system",
   "DocChat follows your device's light or dark mode by default. Use the theme button at the top right (System, Light, Dark) or the Appearance picker in Model settings to choose; your choice is remembered on this device, and in System mode DocChat switches live when your device does.",

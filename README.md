@@ -6,11 +6,11 @@ A clean, Claude-like **RAG (Retrieval-Augmented Generation) chatbot** that is **
 
 ## ✨ Features
 
-- **Zero install** — one `index.html` file; open it and it works. No server, no build step.
+- **Zero install** — one `index.html` file; open it in a browser. No server or build step. Answering needs an internet connection to the chosen AI provider, and PDF upload lazy-loads pdf.js from a CDN each session.
 - **Document upload** — `.txt`, `.md`, `.pdf`, `.csv`, `.json`, or paste text directly.
-- **Local RAG** — documents are chunked (~800 characters with overlap) and stored in your browser's IndexedDB; the BM25 index is built in memory on your device. When you ask a question, your question, the matching passages (with document names and page numbers) — or, if nothing matches, the opening passages of your newest document as a fallback — and recent conversation messages, including previous answers, are sent to the AI provider you chose (the free Pollinations service by default) so it can write the answer.
+- **Local RAG** — documents are chunked into passages of about 800 characters (long paragraphs are split with overlap) and stored in your browser's IndexedDB; the BM25 index is built in memory on your device. When you ask a question, your question, the matching passages (with document names and page numbers) — or, if nothing matches, the opening passages of your newest document as a fallback — and recent conversation messages, including previous answers, are sent to the AI provider you chose (the free Pollinations service by default) so it can write the answer.
 - **Grounded answers with citations** — replies reference the retrieved passages like `[1]`, and you can expand each source to see the exact text used (with the PDF page number when the source is a PDF). Citations that match no provided source are flagged instead of rendered as source chips, and a cited claim that shares no wording with its passage gets a "check this" warning.
-- **Free by default** — answers come from Pollinations, a free no-key AI service, with honest rate-limit handling. Optionally add your own OpenRouter, Groq, or Gemini API key in Settings for higher limits (stored only in your browser). Note the default OpenRouter model is a paid model.
+- **Free by default** — answers come from Pollinations, a free no-key AI service, with honest rate-limit handling. Optionally add your own OpenRouter, Groq, or Gemini API key in Settings for higher limits (optional; stored only in this browser (localStorage when available, with an in-memory fallback for the session if storage is blocked)). Note the default OpenRouter model is a paid model.
 - **Claude-like interface** — warm, minimal design, conversation sidebar, document panel, rounded composer.
 - **Light / Dark / System theme** — follows your device by default, remembered across visits.
 - **Multilingual answers** — ask in any language; DocChat asks the model to reply in the same language (how well that works depends on the model; the free default sometimes ignores it).
@@ -20,7 +20,7 @@ A clean, Claude-like **RAG (Retrieval-Augmented Generation) chatbot** that is **
 
 1. Download `index.html` (or clone this repo).
 2. Open it in any modern browser.
-3. Upload a document or try the built-in sample guide.
+3. Try the built-in sample guide, or upload a document. The sample guide is removed automatically when you add your first real document, so it cannot pollute search results.
 4. Ask a question about your document.
 
 That's it — no API key, no account, no installation.
@@ -31,7 +31,7 @@ That's it — no API key, no account, no installation.
 Upload document
       │
       ▼
-Chunking (~800 chars, overlapping)
+Chunking (~800 chars; overlap for long paragraphs)
       │
       ▼
 BM25 index (in memory; chunks stored in IndexedDB)
@@ -40,13 +40,13 @@ Question ──► Retrieve top-k chunks ──► LLM prompt with context ─�
 ```
 
 - **Retrieval:** BM25 over tokenized chunks, computed locally — no embedding API needed.
-- **Generation:** the retrieved passages are injected into the prompt and the model is instructed to answer from them and cite its sources. If the sources do not contain the answer, it should say so first; it may then add a brief general-knowledge answer, clearly separated and without citations.
+- **Generation:** the retrieved passages — or, if retrieval finds no match, clearly labeled fallback passages from the opening of the newest document — are sent to the chosen provider with document names, page numbers, the question, and recent conversation messages. The model is instructed to answer from the passages and cite its sources. If the sources do not contain the answer, it should say so first; it may then add a brief general-knowledge answer, clearly separated and without citations.
 - **Privacy:** documents and chat history stay in your browser (IndexedDB/localStorage). When you ask a question, your question, the retrieved passages (with document names and page numbers) — or, if retrieval finds no match, the opening passages of your newest document as a fallback — and recent conversation messages, including previous answers, are sent to the AI provider you choose — Pollinations by default, or OpenRouter/Groq/Gemini if you add your own key.
 
 ## ⚙️ Settings
 
 - **Provider:** Pollinations (free, no key, default) · OpenRouter (default model is paid) · Groq · Gemini
-- **API key:** optional, stored only in your browser's localStorage
+- **API key:** optional; stored only in this browser (localStorage when available, with an in-memory fallback for the session if storage is blocked)
 - **Appearance:** System / Light / Dark
 
 ## ⚠️ Limitations
@@ -61,13 +61,13 @@ Honest limits of the current design:
 
 ## 🧪 Tests & experiments
 
-- Unit tests for chunking, tokenization, BM25 retrieval, and citation checks — extracted verbatim from `index.html`, no dependencies:
+- 32 unit tests for chunking, tokenization, BM25 retrieval, citation checks, PDF page numbers, sample-document removal, fallback labeling, settings migration/snapshots, and blocked-storage handling — extracted verbatim from `index.html`, no dependencies:
 
   ```bash
   node tests/test_core.mjs
   ```
 
-- [`experiments/`](experiments/) — a small-scale Power of Noise (SIGIR 2024) study: in a Python replica of DocChat's BM25 retriever, an answer-token-different distractor (two tokens for person-name answers) reached the top-3 in all 12 cases; in separate oracle-fed generation tests (passages handed to the model directly, not retrieved — the two halves were measured separately, not end to end), committed answers collapsed (11–12/12 without a distractor → 2/12 with one in the auditable 2026-12-27 run) while exact-match stayed high (11–12/12). Raw results, reproduction steps, and limitations included.
+- [`experiments/`](experiments/) — a small-scale Power of Noise (SIGIR 2024) study: in a Python replica of DocChat's BM25 retriever, an answer-token-different distractor (two tokens for person-name answers) reached the top-3 in all 12 cases; in separate oracle-fed generation tests (passages handed to the model directly, not retrieved — the two halves were measured separately, not end to end), committed answers collapsed (11–12/12 without a distractor → 2/12 with one in the auditable 2026-12-27 run) while exact-match stayed high (11–12/12). Raw results, reproduction steps, and limitations included. The model never committed to the distractor alone (0/12); a paired exact McNemar test on committed answers gives p ≈ 0.004.
 
 ## 📄 License
 
