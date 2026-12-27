@@ -1,5 +1,5 @@
 """Retrieval-side companion to "The Power of Noise" (Cuconasu et al., SIGIR 2024),
-run entirely locally with DocChat's BM25 retriever — no LLM API needed.
+run entirely locally with a Python replica of DocChat's BM25 retriever (same k1=1.5, b=0.75, and log IDF; simpler tokenizer without the app's stopword list) — no LLM API needed.
 
 Question: when a distractor passage (similar wording, wrong fact) is added to the
 corpus, how often does BM25 rank it above the gold passage? And how often does a
@@ -102,13 +102,16 @@ def main():
         print(f"{question}\n  top-3: {top}  scores: {[round(scores[j], 2) for j in ranking[:3]]}")
     n = len(QA)
     print(f"\nGold and distractor tie on BM25 score: {tied}/{n}")
-    print(f"Distractor reaches the top-3 prompt:   {distractor_in_top3}/{n}")
-    print(f"Random passage reaches the top-3:      {random_in_top3}/{n}")
-    print("\nTakeaway: BM25 cannot tell a gold passage from a distractor that differs")
-    print("only in the answer-bearing word, so the distractor always reaches the")
-    print("prompt with the same score. The random passage never does. This is the")
-    print("retrieval-side mechanism behind the paper's finding that high-scoring")
-    print("distractors, not random noise, are what hurt RAG answers.")
+    print(f"Distractor reaches the top-3 results:  {distractor_in_top3}/{n}")
+    print(f"Random passage reaches the top-3 results: {random_in_top3}/{n}")
+    print("\nTakeaway: In this setup, gold and distractor passages have identical")
+    print("keyword profiles for the query, so BM25 scores tie and ranking alone")
+    print("does not separate them: the distractor reached the top-3 in all 12")
+    print("cases, with the same score as gold. The single shared random passage")
+    print("reached the top-3 in none. This illustrates the retrieval-side")
+    print("mechanism behind the paper's finding: similar-looking distractors can")
+    print("score as highly as the passage carrying the correct answer, while this")
+    print("unrelated passage did not.")
 
 if __name__ == "__main__":
     main()

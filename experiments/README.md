@@ -26,8 +26,8 @@ Results (12 questions):
 | Measure | Result |
 | --- | --- |
 | Gold and distractor tie on BM25 score | 12/12 |
-| Distractor reaches the top-3 prompt | 12/12 |
-| Random passage reaches the top-3 | 0/12 |
+| Distractor reaches the top-3 results | 12/12 |
+| Random passage reaches the top-3 results | 0/12 |
 
 In this setup the gold and distractor passages have identical keyword
 profiles for the query (they differ only in the answer-bearing token(s),
@@ -116,11 +116,11 @@ distractor condition the model did commit to the gold answer twice
 `openai/gpt-oss-120b`) reported 12/12, 12/12, and 0/12 committed, but its
 raw replies were not preserved and it used a different question set, so
 those historical numbers cannot be re-derived from files here. The script
-was then rewritten to match the reported setup exactly — same 12
-invented-fact questions as the retrieval side, Groq `openai/gpt-oss-120b`
-by default, both scorers — and the 2026-12-27 run above is the first fully
-auditable one: every prompt passage, raw reply, and score is in the linked
-JSON. New runs save raw replies the same way.
+was then rewritten around the same 12 invented-fact questions as the
+retrieval side, with Groq `openai/gpt-oss-120b` by default and both
+scorers, so future runs would be fully auditable. The 2026-12-27 run
+above is the first fully auditable one: the passages supplied for every
+condition, every raw reply, and every score are in the linked JSON. New runs save raw replies the same way.
 
 ### Reproduce it
 

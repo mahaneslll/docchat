@@ -6,7 +6,7 @@ its gold passage. This is a tiny synthetic benchmark: it does not estimate
 real-world retrieval quality. What it does measure honestly is the failure
 mode from the Power of Noise experiment — the distractor ties the gold
 passage on BM25 score, so rank-based metrics depend on tie-breaking, and the
-distractor is essentially always inside the prompt window.
+distractor is inside both the top-3 and top-5 in all 12 synthetic cases.
 
 Note: this uses the same BM25 formula (k1=1.5, b=0.75, log IDF) as the app,
 with a simpler tokenizer (no stopword list), so numbers are indicative of the
@@ -55,9 +55,10 @@ def main():
               f"distractor in top-{k}: {distractor_at[k]}/{n}")
     print(f"MRR: {sum(reciprocal_ranks) / n:.3f} "
           f"(tie-breaking favors gold; see docstring)")
-    print("\nInterpretation: gold recall is perfect at every k, yet the "
-          "distractor is\nalways in the prompt too — retrieval metrics alone "
-          "hide the generation risk.")
+    print("\nInterpretation: gold recall is perfect at every k under "
+          "gold-favoring tie-breaking, yet the distractor is also in the "
+          "top-3 and top-5 in all 12 cases — retrieval metrics alone hide "
+          "the generation risk.")
 
 
 if __name__ == "__main__":

@@ -8,20 +8,34 @@ same LLM is asked under three context conditions:
   gold             - only the passage that contains the answer
   gold+random      - gold passage plus an unrelated passage
   gold+distractor  - gold passage plus a similar-looking passage whose
-                     answer-bearing word is wrong
+                     answer-bearing token(s) are wrong (two tokens for person-name answers)
 
 Two scores are reported per condition:
 
-  exact-match         the gold answer token appears anywhere in the reply
-  committed answer    the reply commits to the gold answer as the single
-                      answer: gold token present, distractor token absent,
-                      and no hedging language ("X or Y", "either", "unclear",
-                      "sources disagree", ...)
+  exact-match         the gold answer phrase appears in the reply as a
+                      case-insensitive word-boundary match
+  committed answer    the reply commits to the gold answer alone: gold
+                      phrase present, distractor phrase absent, and no
+                      hedging language
+  hedged              the reply lists both candidates or uses hedging
+                      language ("X or Y", "either", "unclear",
+                      "sources disagree", ...); hedging language alone
+                      also counts
+
+These are transparent rule-based scorers, not standard metrics from
+the paper; see score_answer().
 
 Exact-match alone hides the distractor effect: a hedged reply such as
 "Kelmaris or Dunmore" contains the correct token but is unusable as a single
-fact. The committed-answer scorer makes that visible. It is a transparent
-rule-based scorer, not a standard metric from the paper; see score_answer().
+fact. The committed-answer scorer makes that visible.
+
+Design limits: passages are oracle-fed rather than produced by the
+app's retriever; gold is always first and the distractor/random
+passage second; the same single random passage is reused for all
+12 questions; and this terse prompt differs from the app's
+cited-answer prompt with conversation history. This isolates the
+generator's behavior given a distractor in context; it does not
+measure DocChat end to end.
 
 Providers (OpenAI-compatible chat endpoints):
   groq         default; model openai/gpt-oss-120b; key from $GROQ_API_KEY
@@ -269,12 +283,12 @@ def main():
     parser.add_argument("--delay", type=float, default=None,
                         help="seconds to wait between calls")
     parser.add_argument("--limit", type=int, default=None,
-                        help="only run the first N questions (smoke test)")
+                        help="only run the first N questions (smoke test; 0 currently means all 12)")
     parser.add_argument("--out", default=os.path.join(
         os.path.dirname(os.path.abspath(__file__)),
         "power_of_noise_results.json"))
     parser.add_argument("--resume", action="store_true",
-                        help="skip (question, condition) pairs already in --out")
+                        help="resume from --out, refusing files whose provider/model metadata does not match this run")
     parser.add_argument("--dry-run", action="store_true",
                         help="print prompts and exit without calling any API")
     parser.add_argument("--self-test", action="store_true",
