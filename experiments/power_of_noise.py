@@ -197,8 +197,51 @@ def self_test():
         assert s["exact_match"] == exact, (reply, s)
         assert s["committed"] == committed, (reply, s)
         assert s["hedged"] == hedged, (reply, s)
+    # --resume provenance guard: matching metadata passes, mismatched or
+    # missing metadata with existing rows is refused, empty file passes.
+    check_resume_metadata({}, "groq", "openai/gpt-oss-120b")
+    check_resume_metadata({"provider": "groq", "model": "m",
+                           "results": [{"question": "q"}]}, "groq", "m")
+    for bad in ({"provider": "pollinations", "model": "m",
+                 "results": [{"question": "q"}]},
+                {"provider": "groq", "model": "other",
+                 "results": [{"question": "q"}]},
+                {"results": [{"question": "q"}]}):
+        try:
+            check_resume_metadata(bad, "groq", "m")
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"resume guard accepted {bad!r}")
     print(f"self-test OK: scorer cases {len(cases)}/{len(cases)}, "
-          f"answer phrases verified against all {len(QA)} passages")
+          f"answer phrases verified against all {len(QA)} passages, "
+          f"resume provenance guard OK")
+
+
+def check_resume_metadata(payload, provider_name, model):
+    """Refuse to resume into a results file from a different run.
+
+    Without this guard, --resume with a different --provider/--model
+    would keep old rows but save() would relabel the whole file with the
+    new provider/model, silently mixing provenance. Raises ValueError
+    with a clear message on mismatch; an empty/absent file is fine.
+    """
+    rows = (payload or {}).get("results") or []
+    if not rows:
+        return
+    old_provider = (payload or {}).get("provider")
+    old_model = (payload or {}).get("model")
+    if old_provider is None or old_model is None:
+        raise ValueError(
+            "existing results file has rows but no provider/model "
+            "metadata, so its provenance cannot be verified; refusing "
+            "to --resume into it. Use a different --out file.")
+    if old_provider != provider_name or old_model != model:
+        raise ValueError(
+            f"existing results were produced by {old_provider}/{old_model}, "
+            f"but this run is {provider_name}/{model}; refusing to mix "
+            f"provenance in one file. Re-run with matching "
+            f"--provider/--model, or use a different --out file.")
 
 
 def summarize(rows):
@@ -271,7 +314,12 @@ def main():
     rows = []
     if args.resume and os.path.exists(args.out):
         with open(args.out, encoding="utf-8") as f:
-            rows = json.load(f).get("results", [])
+            payload = json.load(f)
+        try:
+            check_resume_metadata(payload, args.provider, model)
+        except ValueError as e:
+            sys.exit(f"Cannot resume from {args.out}: {e}")
+        rows = payload.get("results", [])
         print(f"resuming: {len(rows)} question rows loaded from {args.out}")
     by_question = {r["question"]: r for r in rows}
 

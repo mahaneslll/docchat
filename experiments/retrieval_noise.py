@@ -77,7 +77,8 @@ def bm25_scores(query, docs, k1=1.5, b=0.75):
 
 def main():
     # Realistic corpus: every gold and distractor passage together, plus one
-    # unrelated passage. Retrieve the top-3 for each question, as DocChat does.
+    # unrelated passage. Retrieve the top-3 for each question (the app
+    # itself sends the top 5; top-3 is this experiment's tighter cut).
     docs, labels = [], []
     for i, (_, gold, distractor) in enumerate(QA):
         docs += [gold, distractor]

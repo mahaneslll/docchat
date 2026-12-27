@@ -144,6 +144,19 @@ first N questions as a smoke test, `--out` changes the results file.
   The 2026-12-27 run linked above is fully auditable, and new runs save raw
   JSON the same way. It is a single run, so its counts should not be
   over-interpreted.
+- **Oracle-fed passages.** The generation side hands the model exactly the
+  gold passage (plus the random or distractor passage) — two passages,
+  chosen by construction. It does not run the app's retriever and feed its
+  top-5 output, so it isolates the generator's behavior given a distractor
+  in context; it does not measure the full pipeline end to end.
+- **Fixed passage order.** The gold passage is always first and the
+  distractor second. Position bias is not controlled (no shuffled-order
+  condition), so part of the 2/12 committed cases could reflect the model
+  preferring the first passage rather than resolving the conflict.
+- **Different prompt from the app.** The experiment uses a terse
+  "shortest possible answer, no explanation" prompt, while the app uses a
+  longer cited-answer prompt with conversation history. Hedging rates under
+  the app's real prompt could differ.
 - **Retrieval replica.** The Python BM25 mirrors the app's formula but uses a
   simpler tokenizer (no stopwords), so retrieval numbers are indicative of
   the app's behavior rather than bit-identical to it. The app's own
