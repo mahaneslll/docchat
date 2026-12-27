@@ -139,6 +139,10 @@
   .foot-btn svg.ic{width:16px;height:16px}
   .foot-btn .grow{flex:1}
   .foot-btn .val{font-size:12px;color:var(--faint)}
+  a.foot-btn{text-decoration:none}
+  .side-links{display:flex;gap:2px;padding:2px 10px 4px;font-size:12.5px}
+  .side-links a{color:var(--faint);text-decoration:none;padding:4px 6px;border-radius:7px}
+  .side-links a:hover{background:var(--sidebar-hover);color:var(--ink)}
   .backdrop{display:none}
 
   /* ---------- Main ---------- */
@@ -246,6 +250,8 @@
   .sources{margin-top:14px;border-top:1px dashed var(--line);padding-top:10px}
   .sources .s-label{font-size:12px;font-weight:600;color:var(--faint);margin-bottom:6px;display:flex;align-items:center;gap:6px}
   .sources .s-label svg.ic{width:13px;height:13px}
+  .sources .s-label.fallback{color:#8a5a00}
+  :root[data-theme="dark"] .sources .s-label.fallback{color:#d9a441}
   .source{border:1px solid var(--line-soft);background:var(--card);border-radius:10px;margin-bottom:6px;overflow:hidden;transition:border-color .2s,box-shadow .2s}
   .source.flash{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
   .source summary{
@@ -427,6 +433,11 @@
         <svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13M10 11v6M14 11v6"/></svg>
         <span class="grow" data-i18n="clearAll">Clear everything</span>
       </button>
+      <div class="side-links">
+        <a href="https://github.com/mahaneslll/docchat" target="_blank" rel="noopener">GitHub</a>
+        <span aria-hidden="true">·</span>
+        <a href="https://github.com/mahaneslll/docchat/tree/main/experiments" target="_blank" rel="noopener">Experiments</a>
+      </div>
     </div>
   </aside>
 
@@ -558,8 +569,9 @@
 /* ============================================================
    DocChat — a clean, local-first RAG chatbot in one HTML file.
    Documents are chunked and indexed (BM25) on this device in
-   IndexedDB. Only the question + retrieved passages are sent
-   to the AI provider you choose.
+   IndexedDB. When you ask, the question, retrieved passages and
+   recent conversation messages are sent to the AI provider you
+   choose (Pollinations, free, by default).
    ============================================================ */
 
 var $ = function (s) { return document.querySelector(s); };
@@ -589,9 +601,12 @@ clearAll: "Clear everything", dropHere: "Drop files here",
     greetingSub: "Upload a document or paste some text; DocChat finds the most relevant passages and answers with citations.",
     placeholder: "Ask your documents…",
     hint: "Enter to send · Shift+Enter for a new line",
-    privacy: "Your documents stay on this device; only your question and the relevant passages are sent to the AI provider you chose.",
+    privacy: "Your documents stay on this device; your question, the relevant passages, and recent conversation messages are sent to the AI provider you chose (Pollinations by default).",
     noConvs: "No conversations yet.", noDocs: "No documents yet. Upload a file or paste text.",
     chunks: "chunks", sources: "Sources", copy: "Copy", copied: "Copied",
+    sourcesFallback: "No direct match found — showing the opening passages of your newest document (fallback, not search results)",
+    fallbackTag: "fallback",
+    sampleRemoved: " The sample guide was removed so it won't affect search.",
     searching: "Searching your documents…", thinking: "Writing the answer…",
     waitFree: function (s) { return "The free service needs 45 seconds between questions; " + s + "s to go…"; },
     retry: "Retry",
@@ -607,7 +622,7 @@ clearAll: "Clear everything", dropHere: "Drop files here",
     emptyFile: function (n) { return "“" + n + "” had no readable text."; },
     reading: function (n) { return "Reading “" + n + "”…"; },
     clearTitle: "Clear everything?",
-    clearText: "All documents, the index, and conversations stored on this device will be deleted. This can't be undone.",
+    clearText: "All documents, the index, conversations, and saved API keys stored on this device will be deleted, and the provider resets to the free default. This can't be undone.",
     clearYes: "Yes, clear it", cleared: "Everything was cleared.",
     settingsSaved: "Settings saved.",
     free: "Free · no key", freeDesc: "Pollinations — one question every 45s",
@@ -762,7 +777,7 @@ var SAMPLE_TEXT = [
   "RAG stands for Retrieval-Augmented Generation and has three stages. The first is indexing: each document is split into chunks of about 800 characters with a little overlap, and a search index is built for every chunk. The second stage is retrieval: when you ask a question, the BM25 algorithm ranks the chunks by how strongly their wording matches your question, and the top five are selected. The third stage is generation: your question and those five passages are given to a language model, which answers only from them and cites sources like [1] and [2].",
   "",
   "## Where are my documents stored?",
-  "All documents, chunks, and conversations are stored on this device, inside your browser's IndexedDB. No server receives your files. Only when you ask a question are the question itself and a few relevant passages sent to the AI provider you chose, so it can write the answer. Keep that in mind for very sensitive documents.",
+  "All documents, chunks, and conversations are stored on this device, inside your browser's IndexedDB. No server receives your files. When you ask a question, the question itself, a few relevant passages, and recent conversation messages are sent to the AI provider you chose (Pollinations by default), so it can write the answer. Keep that in mind for very sensitive documents.",
   "",
   "## Which formats are supported?",
   "You can upload plain text (txt), Markdown (md), PDF, csv, and json files, or paste text directly. You can also drag and drop files anywhere on the page. Scanned PDFs have no extractable text, so they need OCR before DocChat can read them.",
@@ -777,7 +792,7 @@ var SAMPLE_TEXT = [
   "DocChat follows your device's light or dark mode by default. Use the theme button at the top right (System, Light, Dark) or the Appearance picker in Model settings to choose; your choice is remembered on this device, and in System mode DocChat switches live when your device does.",
   "",
   "## Tips for good questions",
-  "Ask specific questions, and reuse the exact terms from your document so retrieval is more precise. Click a citation like [1] in an answer to see the exact source passage. If the answer is not in your documents, DocChat says so honestly instead of making something up. You can ask in any language: DocChat answers in the language of your question."
+  "Ask specific questions, and reuse the exact terms from your document so retrieval is more precise. Click a citation like [1] in an answer to see the exact source passage. If the answer is not in your documents, DocChat says so honestly instead of making something up. You can ask in any language: DocChat asks the model to answer in the language of your question, though the free default model sometimes ignores that."
 ].join("\n");
 
 /* ---------------- Chunking + BM25 ---------------- */
@@ -883,6 +898,25 @@ function retrieve(query, k) {
   }).filter(function (r) { return r.score > 0; });
   scored.sort(function (a, b2) { return b2.score - a.score; });
   return scored.slice(0, k);
+}
+
+/* ---------------- Sample doc + fallback sources ----------------
+   The auto-added sample guide must not pollute retrieval once the user
+   adds a real document, and fallback passages (empty retrieval) must
+   never be presented as search results. Both decisions are pure
+   functions so they are unit-tested. */
+function sampleDocIds(docsList, sampleNames) {
+  return (docsList || []).filter(function (d) {
+    return d.sample === true || (sampleNames || []).indexOf(d.name) !== -1;
+  }).map(function (d) { return d.id; });
+}
+function fallbackResults(docsList, chunksList, limit) {
+  if (!docsList || !docsList.length) return [];
+  var newest = docsList.slice().sort(function (a, b) { return b.created - a.created; })[0];
+  return (chunksList || []).filter(function (c) { return c.docId === newest.id; })
+    .sort(function (a, b) { return a.idx - b.idx; })
+    .slice(0, limit || 5)
+    .map(function (c) { return { chunk: c, score: 0, fallback: true }; });
 }
 
 /* ---------------- Citation integrity ----------------
@@ -1099,12 +1133,15 @@ function renderSidebar() {
 /* ---------------- Rendering: chat ---------------- */
 function sourcesHtml(sources) {
   if (!sources || !sources.length) return "";
-  var html = '<div class="sources"><div class="s-label">' + IC.book + esc(t("sources")) + "</div>";
+  var isFallback = sources.some(function (s) { return s.fallback; });
+  var html = '<div class="sources"><div class="s-label' + (isFallback ? " fallback" : "") + '">' +
+    IC.book + esc(isFallback ? t("sourcesFallback") : t("sources")) + "</div>";
   sources.forEach(function (s) {
     html += '<details class="source" data-source="' + s.n + '"><summary>' +
       '<span class="n">' + num(s.n) + '</span><span class="name">' + esc(s.docName) +
       (s.page ? " · " + esc(t("page")) + " " + num(s.page) : "") + "</span>" +
-      '<span class="score">' + esc(t("score")) + " " + num(s.score.toFixed(1)) + "</span>" +
+      '<span class="score">' + (s.fallback ? esc(t("fallbackTag"))
+        : esc(t("score")) + " " + num(s.score.toFixed(1))) + "</span>" +
       '<span class="chev">' + IC.chev + "</span></summary>" +
       (s.unsupported ? '<div class="warn-note">' + esc(t("lowOverlap")) + "</div>" : "") +
       '<div class="snippet" dir="auto">' + esc(s.snippet) + "</div></details>";
@@ -1212,7 +1249,22 @@ function addDocument(name, text, silent, pages) {
     : (/\.csv$/i.test(name || "") ? chunkCsv(text) : chunkText(text))
         .map(function (p) { return { text: p, page: null }; });
   if (!pieces.length) { if (!silent) toast(t("emptyFile")(name)); return Promise.resolve(null); }
+  /* First real user document replaces the auto-added sample guide, so
+     guide chunks never pollute retrieval over the user's own documents. */
+  var removedSample = false, sampleDeletes = [];
+  if (!silent) {
+    var sampleIds = sampleDocIds(docs, [SAMPLE_NAME, OLD_SAMPLE_NAME]);
+    if (sampleIds.length) {
+      removedSample = true;
+      var sampleChunks = chunks.filter(function (c) { return sampleIds.indexOf(c.docId) !== -1; });
+      docs = docs.filter(function (d) { return sampleIds.indexOf(d.id) === -1; });
+      chunks = chunks.filter(function (c) { return sampleIds.indexOf(c.docId) === -1; });
+      sampleDeletes = sampleIds.map(function (id) { return dbDel("docs", id); })
+        .concat(sampleChunks.map(function (c) { return dbDel("chunks", c.id); }));
+    }
+  }
   var doc = { id: uid(), name: name || t("untitledDoc"), created: Date.now() };
+  if (silent) doc.sample = true; /* auto-added guide, not a user document */
   var newChunks = pieces.map(function (p, idx) {
     return { id: uid(), docId: doc.id, docName: doc.name, idx: idx,
              text: p.text, page: p.page || null };
@@ -1220,11 +1272,13 @@ function addDocument(name, text, silent, pages) {
   docs.push(doc);
   chunks = chunks.concat(newChunks);
   buildIndex();
-  var writes = [dbPut("docs", doc)].concat(newChunks.map(function (c) { return dbPut("chunks", c); }));
+  var writes = sampleDeletes.concat([dbPut("docs", doc)])
+    .concat(newChunks.map(function (c) { return dbPut("chunks", c); }));
   return Promise.all(writes).then(function () {
     if (!silent) localStorage.removeItem("docchat_cleared");
     renderSidebar();
-    if (!silent) toast(t("docAdded")(doc.name, num(newChunks.length)));
+    if (!silent) toast(t("docAdded")(doc.name, num(newChunks.length)) +
+      (removedSample ? t("sampleRemoved") : ""));
     return doc;
   });
 }
@@ -1389,8 +1443,12 @@ function buildPrompt(conv, question, sources) {
           (s.page ? ", p. " + s.page : "") + ")\n" + s.snippet;
       }).join("\n\n")
     : "(no relevant passages were found in the documents)";
+  var fallbackNote = sources.length && sources[0].fallback
+    ? "Note: no passage directly matched the question, so the sources below are simply the opening passages of the user's newest document, not search results. If they do not contain the answer, say so.\n"
+    : "";
   var system =
     "You are DocChat, a helpful assistant that answers questions about the user's own documents.\n" +
+    fallbackNote +
     "Rules:\n" +
     "- Answer in the same language as the user's latest question, whatever language that is, even though the interface is in English.\n" +
     "- Base your answer on the numbered sources below and cite them inline like [1] or [2] after each claim taken from them.\n" +
@@ -1447,15 +1505,14 @@ function answer(conv, question) {
     ? prevUser.content + " " + question : question;
   var results = retrieve(query, 5);
   if (!results.length && docs.length) {
-    var newest = docs.slice().sort(function (a, b) { return b.created - a.created; })[0];
-    results = chunks.filter(function (c) { return c.docId === newest.id; })
-      .sort(function (a, b) { return a.idx - b.idx; })
-      .slice(0, 5)
-      .map(function (c) { return { chunk: c, score: 0 }; });
+    /* No direct match: opening passages of the newest doc, clearly
+       flagged as fallback in the UI — not search results. */
+    results = fallbackResults(docs, chunks, 5);
   }
   var sources = results.map(function (r, idx) {
     return { n: idx + 1, docName: r.chunk.docName, snippet: r.chunk.text,
-             score: r.score, page: r.chunk.page || null };
+             score: r.score, page: r.chunk.page || null,
+             fallback: !!r.fallback };
   });
 
   callLLM(buildPrompt(conv, question, sources), function (s) { statusEl.textContent = s; })
@@ -1671,6 +1728,11 @@ $("#modelBadge").addEventListener("click", openSettings);
 $("#clearBtn").addEventListener("click", function () {
   askConfirm(t("clearTitle"), t("clearText"), t("clearYes"), function () {
     docs = []; chunks = []; convs = []; activeConvId = null;
+    /* Saved API keys live in settings; clear them too and reset to the
+       free default provider, so "clear everything" means it. */
+    settings = { provider: "pollinations", apiKey: "", model: "", keys: {}, models: {} };
+    tempProvider = settings.provider;
+    try { localStorage.removeItem("docchat_settings"); } catch (e) { /* already gone */ }
     localStorage.setItem("docchat_cleared", "1");
     buildIndex();
     Promise.all([dbClear("docs"), dbClear("chunks"), dbClear("convs")]);

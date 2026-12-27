@@ -8,12 +8,12 @@ A clean, Claude-like **RAG (Retrieval-Augmented Generation) chatbot** that runs 
 
 - **Zero install** — one `index.html` file; open it and it works. No server, no build step.
 - **Document upload** — `.txt`, `.md`, `.pdf`, `.csv`, `.json`, or paste text directly.
-- **Local RAG** — documents are chunked (~800 characters with overlap) and indexed on your device with a BM25 retriever stored in IndexedDB. Your documents are stored only in your browser; when you ask a question, the matching passages are sent to the AI provider you chose so it can write the answer.
+- **Local RAG** — documents are chunked (~800 characters with overlap) and indexed on your device with a BM25 retriever stored in IndexedDB. Your documents are stored only in your browser; when you ask a question, your question, the matching passages, and recent conversation messages are sent to the AI provider you chose (the free Pollinations service by default) so it can write the answer.
 - **Grounded answers with citations** — replies reference the retrieved passages like `[1]`, and you can expand each source to see the exact text used (with the PDF page number when the source is a PDF). Citations that match no provided source are flagged instead of rendered as source chips, and a cited claim that shares no wording with its passage gets a "check this" warning.
-- **Free by default** — answers come from a free no-key AI endpoint, with honest rate-limit handling. Optionally add your own OpenRouter, Groq, or Gemini API key in Settings for higher limits (stored only in your browser).
+- **Free by default** — answers come from Pollinations, a free no-key AI service, with honest rate-limit handling. Optionally add your own OpenRouter, Groq, or Gemini API key in Settings for higher limits (stored only in your browser). Note the default OpenRouter model is a paid model.
 - **Claude-like interface** — warm, minimal design, conversation sidebar, document panel, rounded composer.
 - **Light / Dark / System theme** — follows your device by default, remembered across visits.
-- **Multilingual answers** — ask in any language; DocChat replies in the same language.
+- **Multilingual answers** — ask in any language; DocChat asks the model to reply in the same language (how well that works depends on the model; the free default sometimes ignores it).
 - **Mobile friendly** — responsive layout with a collapsible sidebar.
 
 ## 🚀 Quick start
@@ -41,11 +41,11 @@ Question ──► Retrieve top-k chunks ──► LLM prompt with context ─�
 
 - **Retrieval:** BM25 over tokenized chunks, computed locally — no embedding API needed.
 - **Generation:** the retrieved passages are injected into the prompt so the model answers from your document, not from memory, and cites its sources.
-- **Privacy:** documents and chat history stay in your browser (IndexedDB/localStorage). Only your question and the retrieved passages are sent to the AI provider you choose.
+- **Privacy:** documents and chat history stay in your browser (IndexedDB/localStorage). When you ask a question, your question, the retrieved passages, and recent conversation messages are sent to the AI provider you choose — Pollinations by default, or OpenRouter/Groq/Gemini if you add your own key.
 
 ## ⚙️ Settings
 
-- **Provider:** Free (no key) · OpenRouter · Groq · Gemini
+- **Provider:** Pollinations (free, no key, default) · OpenRouter (default model is paid) · Groq · Gemini
 - **API key:** optional, stored only in your browser's localStorage
 - **Appearance:** System / Light / Dark
 
