@@ -1,7 +1,10 @@
-// Unit tests for DocChat's pure core functions (chunking, tokenize, BM25,
-// citation integrity). The functions are extracted verbatim from index.html
-// at test time, so the tests always run against the shipped code — there is
-// no copied reimplementation to drift out of sync.
+// 32 unit tests for DocChat's pure core functions: chunking (including
+// CSV rows and PDF page numbers), tokenization, BM25 retrieval,
+// citation integrity and rendering, sample-document removal, fallback
+// source labeling, settings migration/snapshots, and blocked-storage
+// handling. The functions are extracted verbatim from index.html at
+// test time, so the tests always run against the shipped code — there
+// is no copied reimplementation to drift out of sync.
 //
 // Run: node tests/test_core.mjs   (from the repo root; no dependencies)
 import { readFileSync } from "node:fs";
