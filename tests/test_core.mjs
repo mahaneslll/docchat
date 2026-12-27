@@ -25,12 +25,13 @@ vm.runInContext(
   "var chunks = [];\n" + core +
   "\n;globalThis.__core = { chunkText, chunkCsv, chunkPages, tokenize," +
   " buildIndex, retrieve, checkCitations, scriptOf," +
-  " sampleDocIds, fallbackResults," +
+  " sampleDocIds, fallbackResults, normalizeSettings, snapshotSettings," +
   " setChunks: function (c) { chunks = c; } };",
   ctx
 );
 const { chunkText, chunkCsv, chunkPages, tokenize, buildIndex, retrieve,
-        checkCitations, sampleDocIds, fallbackResults } = ctx.__core;
+        checkCitations, sampleDocIds, fallbackResults,
+        normalizeSettings, snapshotSettings } = ctx.__core;
 
 let passed = 0;
 // vm-realm arrays fail deepStrictEqual prototype checks; normalize first.
@@ -142,17 +143,109 @@ test("retrieve: no shared terms gives no results (fallback is caller's job)", ()
 });
 
 /* ---------------- sample doc removal + fallback sources ---------------- */
-test("sampleDocIds: flags auto-added sample (flag or legacy name), not user docs", () => {
+test("sampleDocIds: flag or exact content marker only — never name matching", () => {
   const docs = [
     { id: "s1", name: "DocChat Getting Started Guide", sample: true },
-    { id: "s2", name: "راهنمای شروع DocChat" }, // legacy, no flag
+    { id: "s2", name: "DocChat Getting Started Guide" }, // legacy sample, no flag
     { id: "u1", name: "my-paper.pdf" },
-    { id: "u2", name: "DocChat Getting Started Guide" }, // name match = legacy sample
+    // A USER document that merely shares the guide's name: must survive.
+    { id: "u2", name: "DocChat Getting Started Guide" },
+    { id: "u3", name: "راهنمای شروع DocChat" }, // old sample name, unknown content: leave it
   ];
-  eq(sampleDocIds(docs, ["DocChat Getting Started Guide", "راهنمای شروع DocChat"]),
-     ["s1", "s2", "u2"]);
-  eq(sampleDocIds([{ id: "u1", name: "notes.txt" }], ["DocChat Getting Started Guide"]), []);
-  eq(sampleDocIds([], ["x"]), []);
+  const chunks = [
+    { id: "c1", docId: "s2",
+      text: "# DocChat Getting Started Guide\n\nDocChat is a RAG chatbot. Instead of answering only from a language model" },
+    { id: "c2", docId: "u2", text: "My own notes that happen to share the guide's name." },
+    { id: "c3", docId: "u3", text: "متن کاربر" },
+  ];
+  eq(sampleDocIds(docs, chunks), ["s1", "s2"]);
+  eq(sampleDocIds([{ id: "u1", name: "notes.txt" }], []), []);
+  eq(sampleDocIds([], []), []);
+});
+
+/* ---------------- settings: legacy key migration + snapshot ---------------- */
+const PROVIDERS = {
+  pollinations: { label: "Pollinations", url: "https://text.pollinations.ai/openai", model: "openai-fast", key: false },
+  openrouter: { label: "OpenRouter", url: "https://openrouter.ai/api/v1/chat/completions", model: "meta-llama/llama-3.3-70b-instruct", key: true },
+  groq: { label: "Groq", url: "https://api.groq.com/openai/v1/chat/completions", model: "openai/gpt-oss-120b", key: true },
+};
+
+test("normalizeSettings: legacy single key migrates into per-provider map", () => {
+  const out = normalizeSettings(
+    { provider: "groq", apiKey: "legacy-key", model: "legacy-model" }, PROVIDERS);
+  assert.equal(out.provider, "groq");
+  assert.equal(out.keys.groq, "legacy-key");
+  assert.equal(out.models.groq, "legacy-model");
+  assert.equal(out.apiKey, "legacy-key");
+  // Switching provider afterwards keeps the migrated key:
+  const switched = normalizeSettings({ ...out, provider: "openrouter" }, PROVIDERS);
+  assert.equal(switched.keys.groq, "legacy-key");
+  assert.equal(switched.apiKey, "");
+});
+
+test("normalizeSettings: defaults and junk input are safe", () => {
+  eq(normalizeSettings(null, PROVIDERS),
+     { provider: "pollinations", apiKey: "", model: "", keys: {}, models: {} });
+  const out = normalizeSettings(
+    { provider: "nope", keys: { groq: "k", evil: "x" }, apiKey: 42 }, PROVIDERS);
+  assert.equal(out.provider, "pollinations");
+  assert.equal(out.keys.groq, "k");
+  assert.ok(!("evil" in out.keys));
+});
+
+test("snapshotSettings: frozen at request start, key never goes to Pollinations", () => {
+  const settings = { provider: "groq", apiKey: "secret", model: "custom-model" };
+  const snap = snapshotSettings(settings, PROVIDERS);
+  settings.provider = "pollinations"; settings.apiKey = ""; settings.model = "";
+  assert.equal(snap.provider, "groq");
+  assert.equal(snap.model, "custom-model");
+  assert.equal(snap.apiKey, "secret");
+  assert.equal(snap.keyRequired, true);
+  const free = snapshotSettings(
+    { provider: "pollinations", apiKey: "secret", model: "groq-model" }, PROVIDERS);
+  assert.equal(free.apiKey, ""); // a saved key must never reach Pollinations
+  assert.equal(free.keyRequired, false);
+});
+
+/* ---------------- docchatStore: blocked storage cannot throw ---------------- */
+const storeStart = html.indexOf("/* docchatStore:start");
+const storeEnd = html.indexOf("/* docchatStore:end */");
+assert.ok(storeStart > -1 && storeEnd > storeStart, "docchatStore block not found");
+const storeCode = html.slice(storeStart, storeEnd);
+
+test("docchatStore: throwing localStorage falls back to memory, never throws", () => {
+  const throwing = {
+    getItem() { throw new Error("blocked"); },
+    setItem() { throw new Error("blocked"); },
+    removeItem() { throw new Error("blocked"); },
+  };
+  const c = vm.createContext({ console, window: {}, localStorage: throwing });
+  vm.runInContext(storeCode, c);
+  const store = c.window.docchatStore;
+  assert.equal(store.get("docchat_settings"), null);
+  store.set("docchat_settings", "{\"provider\":\"groq\"}");
+  assert.equal(store.get("docchat_settings"), "{\"provider\":\"groq\"}");
+  store.set("docchat_cleared", "1");
+  store.remove("docchat_cleared");
+  assert.equal(store.get("docchat_cleared"), null);
+});
+
+test("docchatStore: working localStorage is used and remove does not resurrect", () => {
+  const backing = { docchat_theme: "dark" };
+  const working = {
+    getItem: (k) => (k in backing ? backing[k] : null),
+    setItem: (k, v) => { backing[k] = String(v); },
+    removeItem: (k) => { delete backing[k]; },
+  };
+  const c = vm.createContext({ console, window: {}, localStorage: working });
+  vm.runInContext(storeCode, c);
+  const store = c.window.docchatStore;
+  assert.equal(store.get("docchat_theme"), "dark");
+  store.set("docchat_theme", "light");
+  assert.equal(backing.docchat_theme, "light");
+  store.remove("docchat_theme");
+  assert.equal(store.get("docchat_theme"), null);
+  assert.ok(!("docchat_theme" in backing));
 });
 
 test("fallbackResults: opening chunks of newest doc, flagged fallback, score 0", () => {
