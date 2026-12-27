@@ -25,11 +25,12 @@ vm.runInContext(
   "var chunks = [];\n" + core +
   "\n;globalThis.__core = { chunkText, chunkCsv, chunkPages, tokenize," +
   " buildIndex, retrieve, checkCitations, scriptOf," +
+  " sampleDocIds, fallbackResults," +
   " setChunks: function (c) { chunks = c; } };",
   ctx
 );
 const { chunkText, chunkCsv, chunkPages, tokenize, buildIndex, retrieve,
-        checkCitations } = ctx.__core;
+        checkCitations, sampleDocIds, fallbackResults } = ctx.__core;
 
 let passed = 0;
 // vm-realm arrays fail deepStrictEqual prototype checks; normalize first.
@@ -140,6 +141,37 @@ test("retrieve: no shared terms gives no results (fallback is caller's job)", ()
   eq(retrieve("the and of", 5), []); // stopwords only
 });
 
+/* ---------------- sample doc removal + fallback sources ---------------- */
+test("sampleDocIds: flags auto-added sample (flag or legacy name), not user docs", () => {
+  const docs = [
+    { id: "s1", name: "DocChat Getting Started Guide", sample: true },
+    { id: "s2", name: "راهنمای شروع DocChat" }, // legacy, no flag
+    { id: "u1", name: "my-paper.pdf" },
+    { id: "u2", name: "DocChat Getting Started Guide" }, // name match = legacy sample
+  ];
+  eq(sampleDocIds(docs, ["DocChat Getting Started Guide", "راهنمای شروع DocChat"]),
+     ["s1", "s2", "u2"]);
+  eq(sampleDocIds([{ id: "u1", name: "notes.txt" }], ["DocChat Getting Started Guide"]), []);
+  eq(sampleDocIds([], ["x"]), []);
+});
+
+test("fallbackResults: opening chunks of newest doc, flagged fallback, score 0", () => {
+  const docs = [
+    { id: "old", name: "old.txt", created: 100 },
+    { id: "new", name: "new.txt", created: 200 },
+  ];
+  const chunks = [
+    { id: "a", docId: "old", idx: 0, text: "old opening" },
+    { id: "b", docId: "new", idx: 1, text: "new second" },
+    { id: "c", docId: "new", idx: 0, text: "new opening" },
+  ];
+  const res = fallbackResults(docs, chunks, 5);
+  assert.equal(res.length, 2);
+  eq(res.map((r) => r.chunk.id), ["c", "b"]); // newest doc, in order
+  assert.ok(res.every((r) => r.fallback === true && r.score === 0));
+  eq(fallbackResults([], chunks, 5), []);
+});
+
 /* ---------------- checkCitations ---------------- */
 const SOURCES = () => ([
   { n: 1, docName: "a.pdf", page: 4, snippet: "Kelmaris is the capital of Zorvath and its largest port city." },
@@ -239,6 +271,43 @@ test("renderMarkdown: [9] in code is not flagged, plain [9] still is", () => {
   const out = renderMarkdown("`arr[9]` but invented [9].", [{ n: 1 }]);
   assert.ok(out.includes("<code>arr[9]</code>"), out);
   assert.match(out, /class="cite-invalid"[^>]*>9\?/);
+});
+
+/* ---------------- sourcesHtml fallback label ---------------- */
+const shStart = html.indexOf("function sourcesHtml");
+const shEnd = html.indexOf("function msgHtml");
+assert.ok(shStart > -1 && shEnd > shStart, "sourcesHtml block not found");
+const shCtx = vm.createContext({ console });
+vm.runInContext(
+  "var esc = function (s) { return String(s == null ? '' : s)" +
+  ".replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); };\n" +
+  "var num = function (n) { return String(n); };\n" +
+  "var IC = { book: '', chev: '' };\n" +
+  "var STR = { sources: 'Sources', sourcesFallback: 'No direct match (fallback)'," +
+  " fallbackTag: 'fallback', score: 'relevance', page: 'p.', lowOverlap: 'check' };\n" +
+  "var t = function (k) { return STR[k]; };\n" +
+  html.slice(shStart, shEnd) +
+  "\n;globalThis.__sh = { sourcesHtml };",
+  shCtx
+);
+const { sourcesHtml } = shCtx.__sh;
+
+test("sourcesHtml: fallback sources are labeled, not shown as search results", () => {
+  const out = sourcesHtml([
+    { n: 1, docName: "new.txt", snippet: "opening", score: 0, page: null, fallback: true },
+  ]);
+  assert.match(out, /No direct match \(fallback\)/);
+  assert.match(out, />fallback</);
+  assert.ok(!out.includes("relevance"), out);
+});
+
+test("sourcesHtml: real search results keep Sources label and relevance score", () => {
+  const out = sourcesHtml([
+    { n: 1, docName: "a.pdf", snippet: "hit", score: 3.25, page: 4, fallback: false },
+  ]);
+  assert.match(out, />Sources</);
+  assert.match(out, /relevance 3\.3|relevance 3\.25/);
+  assert.ok(!out.includes("fallback"), out);
 });
 
 console.log(`\n${passed} tests passed`);
