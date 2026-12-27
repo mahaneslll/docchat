@@ -59,6 +59,10 @@ scores are reported:
   ("X or Y", "either", "unclear", "sources disagree", …). This is a
   transparent rule-based scorer (`score_answer()` in the script), not a
   standard metric from the paper.
+- **Hedged**: the reply lists both the gold and the distractor candidate
+  instead of committing to one. Only 4 of the 10 hedged replies in the
+  run below use explicit uncertainty language ("1974 or 1981"); the rest
+  simply present both options ("Kelmaris; Dunmore").
 
 ### Results — auditable run, 2026-12-27 (Groq, openai/gpt-oss-120b, temperature 0)
 
@@ -76,7 +80,10 @@ gold token still appears in every reply (12/12), but committed answers
 collapse from 11–12/12 to 2/12 — in 10 of 12 cases the model hedged between
 the two candidates ("1974 or 1981", "Ana Sorrel or Petr Halden"), so the
 correct token was present but the answer was unusable as a single fact.
-Random noise changed nothing (12/12 committed). The model also never
+Random noise did not hurt here (12/12 committed) — though that
+condition used a single shared random passage for all 12 questions
+(see Limitations), so it is weak evidence about random noise in
+general. The model also never
 committed to the distractor alone (0/12): it either hedged or picked the
 gold answer. A paired exact McNemar test on committed answers (gold-only
 vs gold+distractor; 9 discordant pairs, all in one direction) gives
@@ -163,6 +170,9 @@ first N questions as a smoke test, `--out` changes the results file.
   "shortest possible answer, no explanation" prompt, while the app uses a
   longer cited-answer prompt with conversation history. Hedging rates under
   the app's real prompt could differ.
+- **One shared random passage.** The gold+random condition reuses the
+  same unrelated passage (a recipe) for all 12 questions, so "random
+  noise did not hurt" rests on one passage, not a sample of them.
 - **Retrieval replica.** The Python BM25 mirrors the app's formula but uses a
   simpler tokenizer (no stopwords), so retrieval numbers are indicative of
   the app's behavior rather than bit-identical to it. The app's own
