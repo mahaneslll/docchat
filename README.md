@@ -1,6 +1,6 @@
 # DocChat — Chat with your documents
 
-A clean, Claude-like **RAG (Retrieval-Augmented Generation) chatbot** that is **local-first** and ships as a **single HTML file** (documents are indexed in your browser; answering uses an AI provider, and PDF support lazy-loads pdf.js from a CDN on first PDF upload). Upload a document, ask questions, and get answers grounded in your document with citations.
+A clean, Claude-like **RAG (Retrieval-Augmented Generation) chatbot** that is **local-first** and ships as a **single HTML file** (documents are indexed in your browser; answering uses an AI provider, and PDF support lazy-loads pdf.js from a CDN when a PDF is uploaded (each session; the browser cache may help)). Upload a document, ask questions, and get answers grounded in your document with citations.
 
 **Live demo:** https://mahaneslll.github.io/docchat/
 
@@ -8,7 +8,7 @@ A clean, Claude-like **RAG (Retrieval-Augmented Generation) chatbot** that is **
 
 - **Zero install** — one `index.html` file; open it and it works. No server, no build step.
 - **Document upload** — `.txt`, `.md`, `.pdf`, `.csv`, `.json`, or paste text directly.
-- **Local RAG** — documents are chunked (~800 characters with overlap) and indexed on your device with a BM25 retriever stored in IndexedDB. Your documents are stored only in your browser; when you ask a question, your question, the matching passages (with document names and page numbers), and recent conversation messages, including previous answers, are sent to the AI provider you chose (the free Pollinations service by default) so it can write the answer.
+- **Local RAG** — documents are chunked (~800 characters with overlap) and stored in your browser's IndexedDB; the BM25 index is built in memory on your device. When you ask a question, your question, the matching passages (with document names and page numbers) — or, if nothing matches, the opening passages of your newest document as a fallback — and recent conversation messages, including previous answers, are sent to the AI provider you chose (the free Pollinations service by default) so it can write the answer.
 - **Grounded answers with citations** — replies reference the retrieved passages like `[1]`, and you can expand each source to see the exact text used (with the PDF page number when the source is a PDF). Citations that match no provided source are flagged instead of rendered as source chips, and a cited claim that shares no wording with its passage gets a "check this" warning.
 - **Free by default** — answers come from Pollinations, a free no-key AI service, with honest rate-limit handling. Optionally add your own OpenRouter, Groq, or Gemini API key in Settings for higher limits (stored only in your browser). Note the default OpenRouter model is a paid model.
 - **Claude-like interface** — warm, minimal design, conversation sidebar, document panel, rounded composer.
@@ -34,14 +34,14 @@ Upload document
 Chunking (~800 chars, overlapping)
       │
       ▼
-BM25 index (IndexedDB, on-device)
+BM25 index (in memory; chunks stored in IndexedDB)
       │
 Question ──► Retrieve top-k chunks ──► LLM prompt with context ──► Answer + citations
 ```
 
 - **Retrieval:** BM25 over tokenized chunks, computed locally — no embedding API needed.
-- **Generation:** the retrieved passages are injected into the prompt so the model answers from your document, not from memory, and cites its sources.
-- **Privacy:** documents and chat history stay in your browser (IndexedDB/localStorage). When you ask a question, your question, the retrieved passages (with document names and page numbers), and recent conversation messages, including previous answers, are sent to the AI provider you choose — Pollinations by default, or OpenRouter/Groq/Gemini if you add your own key.
+- **Generation:** the retrieved passages are injected into the prompt and the model is instructed to answer from them and cite its sources. If the sources do not contain the answer, it should say so first; it may then add a brief general-knowledge answer, clearly separated and without citations.
+- **Privacy:** documents and chat history stay in your browser (IndexedDB/localStorage). When you ask a question, your question, the retrieved passages (with document names and page numbers) — or, if retrieval finds no match, the opening passages of your newest document as a fallback — and recent conversation messages, including previous answers, are sent to the AI provider you choose — Pollinations by default, or OpenRouter/Groq/Gemini if you add your own key.
 
 ## ⚙️ Settings
 
@@ -55,7 +55,7 @@ Honest limits of the current design:
 
 - **Retrieval is lexical only.** BM25 matches wording, not meaning: synonyms and paraphrases can miss, and a question in one language over a document in another (e.g. a Persian question on an English PDF) often retrieves nothing. In that case DocChat falls back to the first passages of the newest document, which helps "summarize this" but can answer from only part of a long document. Hybrid embedding retrieval is planned but not implemented.
 - **Citation checks are shallow.** Invalid citation numbers are flagged, and a cited claim sharing no content words with its passage is marked for checking — but that overlap check is lexical, is skipped for cross-language answers, and cannot prove a claim is actually supported by its source.
-- **PDF support needs the internet the first time.** pdf.js is lazy-loaded from a CDN on the first PDF upload, so that first PDF does not work offline (the rest of the app does, apart from the LLM call). PDF text extraction is plain text: tables, columns, and layout are flattened.
+- **PDF support needs the internet when a PDF is uploaded.** pdf.js is lazy-loaded from a CDN in each session (the browser cache may help, but is not guaranteed), so PDF upload may not work offline (the rest of the app does, apart from the LLM call). PDF text extraction is plain text: tables, columns, and layout are flattened.
 - **Scale.** Retrieval rescans chunk term frequencies per question; fine for a handful of documents, slow for a large library. There is no server-side index.
 - **Answer quality depends on the provider.** The free default endpoint is rate-limited (about one question per 45 seconds) and its model may ignore citation or language instructions more often than a stronger model behind your own API key.
 
@@ -67,7 +67,7 @@ Honest limits of the current design:
   node tests/test_core.mjs
   ```
 
-- [`experiments/`](experiments/) — a small-scale Power of Noise (SIGIR 2024) study: in a Python replica of DocChat's BM25 retriever, a one-word-different distractor always reached the top-3 (12/12); in oracle-fed generation tests (passages handed to the model directly, not retrieved), committed answers then collapsed (11–12/12 without a distractor → 2/12 with one in the auditable 2026-12-27 run) while exact-match stayed high (11–12/12). Raw results, reproduction steps, and limitations included.
+- [`experiments/`](experiments/) — a small-scale Power of Noise (SIGIR 2024) study: in a Python replica of DocChat's BM25 retriever, an answer-token-different distractor (two tokens for person-name answers) reached the top-3 in all 12 cases; in separate oracle-fed generation tests (passages handed to the model directly, not retrieved — the two halves were measured separately, not end to end), committed answers collapsed (11–12/12 without a distractor → 2/12 with one in the auditable 2026-12-27 run) while exact-match stayed high (11–12/12). Raw results, reproduction steps, and limitations included.
 
 ## 📄 License
 
