@@ -9,7 +9,7 @@ A clean, Claude-like **RAG (Retrieval-Augmented Generation) chatbot** that runs 
 - **Zero install** — one `index.html` file; open it and it works. No server, no build step.
 - **Document upload** — `.txt`, `.md`, `.pdf`, `.csv`, `.json`, or paste text directly.
 - **Local RAG** — documents are chunked (~800 characters with overlap) and indexed on your device with a BM25 retriever stored in IndexedDB. Your documents are stored only in your browser; when you ask a question, the matching passages are sent to the AI provider you chose so it can write the answer.
-- **Grounded answers with citations** — replies reference the retrieved passages like `[1]`, and you can expand each source to see the exact text used.
+- **Grounded answers with citations** — replies reference the retrieved passages like `[1]`, and you can expand each source to see the exact text used (with the PDF page number when the source is a PDF). Citations that match no provided source are flagged instead of rendered as source chips, and a cited claim that shares no wording with its passage gets a "check this" warning.
 - **Free by default** — answers come from a free no-key AI endpoint, with honest rate-limit handling. Optionally add your own OpenRouter, Groq, or Gemini API key in Settings for higher limits (stored only in your browser).
 - **Claude-like interface** — warm, minimal design, conversation sidebar, document panel, rounded composer.
 - **Light / Dark / System theme** — follows your device by default, remembered across visits.
@@ -48,6 +48,26 @@ Question ──► Retrieve top-k chunks ──► LLM prompt with context ─�
 - **Provider:** Free (no key) · OpenRouter · Groq · Gemini
 - **API key:** optional, stored only in your browser's localStorage
 - **Appearance:** System / Light / Dark
+
+## ⚠️ Limitations
+
+Honest limits of the current design:
+
+- **Retrieval is lexical only.** BM25 matches wording, not meaning: synonyms and paraphrases can miss, and a question in one language over a document in another (e.g. a Persian question on an English PDF) often retrieves nothing. In that case DocChat falls back to the first passages of the newest document, which helps "summarize this" but can answer from only part of a long document. Hybrid embedding retrieval is planned but not implemented.
+- **Citation checks are shallow.** Invalid citation numbers are flagged, and a cited claim sharing no content words with its passage is marked for checking — but that overlap check is lexical, is skipped for cross-language answers, and cannot prove a claim is actually supported by its source.
+- **PDF support needs the internet.** pdf.js is loaded from a CDN, so PDF upload does not work fully offline (the rest of the app does, apart from the LLM call). PDF text extraction is plain text: tables, columns, and layout are flattened.
+- **Scale.** Retrieval rescans chunk term frequencies per question; fine for a handful of documents, slow for a large library. There is no server-side index.
+- **Answer quality depends on the provider.** The free default endpoint is rate-limited (about one question per 45 seconds) and its model may ignore citation or language instructions more often than a stronger model behind your own API key.
+
+## 🧪 Tests & experiments
+
+- Unit tests for chunking, tokenization, BM25 retrieval, and citation checks — extracted verbatim from `index.html`, no dependencies:
+
+  ```bash
+  node tests/test_core.mjs
+  ```
+
+- [`experiments/`](experiments/) — a small-scale Power of Noise (SIGIR 2024) study on DocChat's own retriever: BM25 always delivers a one-word-different distractor to the prompt (12/12), and committed answers then collapse (11–12/12 without a distractor → 2/12 with one in the auditable 2026-12-27 run) while exact-match stays at 12/12. Raw results, reproduction steps, and limitations included.
 
 ## 📄 License
 

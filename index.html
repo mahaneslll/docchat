@@ -228,6 +228,13 @@
     font-size:11.5px;font-weight:700;vertical-align:super;line-height:1;transition:background .15s;
   }
   .cite:hover{background:var(--cite-hover)}
+  .cite.warn{background:#f7e3c3;color:#8a5a00}
+  .cite-invalid{
+    display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 4px;margin:0 2px;
+    background:#f6d9d4;color:#9c2b1b;border-radius:6px;
+    font-size:11.5px;font-weight:700;vertical-align:super;line-height:1;cursor:help;
+  }
+  .source .warn-note{padding:0 14px 10px;font-size:12.5px;color:#8a5a00}
   .msg-actions{display:flex;gap:2px;margin-top:8px}
   .msg-actions button{
     display:flex;align-items:center;gap:5px;min-height:34px;padding:4px 9px;border-radius:8px;
@@ -608,6 +615,9 @@ clearAll: "Clear everything", dropHere: "Drop files here",
     suggestions: ["How does RAG work?", "Where are my documents stored?", "Which formats are supported?", "How do I use it without an API key?"],
     how: [["1", "Add a document"], ["2", "Ask a question"], ["3", "Get a cited answer"]],
     score: "relevance",
+    page: "p.",
+    lowOverlap: "⚠ The cited claim shares no wording with this passage — check it before trusting the citation.",
+    invalidCite: "This citation does not match any provided source.",
     exported: "docchat.html downloaded — just open it to run.",
     appearance: "Appearance", providerLabel: "Provider",
     themeSystem: "System", themeLight: "Light", themeDark: "Dark",
@@ -818,6 +828,17 @@ function chunkCsv(text) {
   return out;
 }
 
+/* Chunk a paged document (PDF): each chunk keeps its 1-based page number. */
+function chunkPages(pages) {
+  var out = [];
+  (pages || []).forEach(function (pg) {
+    chunkText(pg.text).forEach(function (text) {
+      out.push({ text: text, page: pg.page });
+    });
+  });
+  return out;
+}
+
 var STOP = {};
 ("the a an and or of to in is are was were be been it its this that with for on as at by from not no do does how what when where which who can i you your my we our " +
  "و در به از که این آن را با برای است می شود شد ها های یک بر تا هم یا اگر اما چون چه چطور چگونه کجا کی چرا آیا من تو او ما شما آنها اینها آنجا اینجا دارد دارند بود باشد").split(" ")
@@ -863,6 +884,63 @@ function retrieve(query, k) {
   scored.sort(function (a, b2) { return b2.score - a.score; });
   return scored.slice(0, k);
 }
+
+/* ---------------- Citation integrity ----------------
+   Lightweight, lexical only. Two checks:
+   1. A citation [n] that matches no provided source is flagged at render
+      time (see renderMarkdown) instead of becoming a tappable chip.
+   2. For each cited source, the sentence carrying the citation is compared
+      with the passage: if they share no content words at all, the source is
+      marked `unsupported` so the UI can warn. This cannot prove a claim is
+      supported — paraphrases and cross-language answers share little
+      wording — so the check is skipped when claim and passage use different
+      scripts, and a warning means "check this", not "this is wrong". */
+function scriptOf(s) {
+  var latin = (String(s || "").match(/[A-Za-z]/g) || []).length;
+  var other = (String(s || "").match(/[^\x00-\x7F]/g) || []).length;
+  if (!latin && !other) return "none";
+  return latin >= other ? "latin" : "other";
+}
+
+function checkCitations(content, sources) {
+  var result = { invalid: [], unsupported: [] };
+  if (!content || !sources) return result;
+  var byN = {};
+  sources.forEach(function (s) { byN[s.n] = s; s.unsupported = false; });
+  /* sentence-ish segments, keeping their citations attached */
+  var segments = [];
+  String(content).split(/\n+/).forEach(function (para) {
+    (para.match(/[^.!?؟۔]+[.!?؟۔]?/g) || []).forEach(function (s) {
+      if (s.trim()) segments.push(s);
+    });
+  });
+  segments.forEach(function (seg) {
+    var cites = [];
+    var m, re = /\[(\d{1,2})\]/g;
+    while ((m = re.exec(seg)) !== null) cites.push(+m[1]);
+    if (!cites.length) return;
+    var valid = [];
+    cites.forEach(function (n) {
+      if (byN[n]) { if (valid.indexOf(n) === -1) valid.push(n); }
+      else if (result.invalid.indexOf(n) === -1) result.invalid.push(n);
+    });
+    if (!valid.length) return;
+    var claimToks = tokenize(seg.replace(/\[\d{1,2}\]/g, " "));
+    if (claimToks.length < 3) return; /* too short to judge lexically */
+    var sourceText = valid.map(function (n) { return byN[n].snippet; }).join(" ");
+    if (scriptOf(seg) !== scriptOf(sourceText)) return; /* cross-language */
+    var sourceToks = {};
+    tokenize(sourceText).forEach(function (w) { sourceToks[w] = true; });
+    var overlap = claimToks.some(function (w) { return sourceToks[w]; });
+    if (!overlap) {
+      valid.forEach(function (n) {
+        byN[n].unsupported = true;
+        if (result.unsupported.indexOf(n) === -1) result.unsupported.push(n);
+      });
+    }
+  });
+  return result;
+}
 </script>
 <script>
 "use strict";
@@ -875,7 +953,7 @@ function mdInline(s) {
   s = s.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
   return s;
 }
-function renderMarkdown(src) {
+function renderMarkdown(src, sources) {
   var blocks = [], text = String(src || "");
   text = text.replace(/```(\w*)\n?([\s\S]*?)```/g, function (m, langName, code) {
     blocks.push("<pre><code>" + esc(code.replace(/\n$/, "")) + "</code></pre>");
@@ -926,8 +1004,28 @@ function renderMarkdown(src) {
     }
     html += "<p>" + para.map(mdInline).join("<br>") + "</p>";
   }
-  /* citations [1] -> tappable chips */
-  html = html.replace(/\[(\d{1,2})\]/g, '<button type="button" class="cite" data-cite="$1" aria-label="Source $1">$1</button>');
+  /* citations [1] -> tappable chips; citations matching no provided source
+     are flagged, never turned into chips (see checkCitations).
+     Protected regions are skipped: [1] inside <pre>/<code> (e.g. arr[1])
+     and inside links (href URLs like https://example.com/a[1], and link
+     text, where a nested chip button would also be invalid HTML) is
+     literal text, not a citation. */
+  var byN = {};
+  (sources || []).forEach(function (s) { byN[s.n] = s; });
+  function citeChips(part) {
+    return part.replace(/\[(\d{1,2})\]/g, function (m, n) {
+      if (sources && !byN[+n]) {
+        return '<span class="cite-invalid" title="' + esc(t("invalidCite")) +
+          '" aria-label="' + esc(t("invalidCite")) + '">' + n + "?</span>";
+      }
+      var warn = byN[+n] && byN[+n].unsupported;
+      return '<button type="button" class="cite' + (warn ? " warn" : "") +
+        '" data-cite="' + n + '" aria-label="Source ' + n + '">' + n + "</button>";
+    });
+  }
+  html = html.split(/(<pre>[\s\S]*?<\/pre>|<code>[\s\S]*?<\/code>|<a\b[^>]*>[\s\S]*?<\/a>)/g)
+    .map(function (part, idx) { return idx % 2 ? part : citeChips(part); })
+    .join("");
   return html;
 }
 
@@ -1004,9 +1102,11 @@ function sourcesHtml(sources) {
   var html = '<div class="sources"><div class="s-label">' + IC.book + esc(t("sources")) + "</div>";
   sources.forEach(function (s) {
     html += '<details class="source" data-source="' + s.n + '"><summary>' +
-      '<span class="n">' + num(s.n) + '</span><span class="name">' + esc(s.docName) + "</span>" +
+      '<span class="n">' + num(s.n) + '</span><span class="name">' + esc(s.docName) +
+      (s.page ? " · " + esc(t("page")) + " " + num(s.page) : "") + "</span>" +
       '<span class="score">' + esc(t("score")) + " " + num(s.score.toFixed(1)) + "</span>" +
       '<span class="chev">' + IC.chev + "</span></summary>" +
+      (s.unsupported ? '<div class="warn-note">' + esc(t("lowOverlap")) + "</div>" : "") +
       '<div class="snippet" dir="auto">' + esc(s.snippet) + "</div></details>";
   });
   return html + "</div>";
@@ -1022,7 +1122,7 @@ function msgHtml(m) {
       '<button class="retry-btn" data-retry="' + m.id + '">' + esc(t("retry")) + "</button></div></div></div>";
   }
   return '<div class="msg assistant" data-mid="' + m.id + '"><div class="avatar">' + IC.spark + '</div><div class="body">' +
-    '<div class="md" dir="auto">' + renderMarkdown(m.content) + "</div>" +
+    '<div class="md" dir="auto">' + renderMarkdown(m.content, m.sources) + "</div>" +
     sourcesHtml(m.sources) +
     '<div class="msg-actions"><button data-copy="' + m.id + '">' + IC.copy + "<span>" + esc(t("copy")) + "</span></button></div>" +
     "</div></div>";
@@ -1106,12 +1206,16 @@ function applyStrings() {
 <script>
 "use strict";
 /* ---------------- Documents ---------------- */
-function addDocument(name, text, silent) {
-  var pieces = /\.csv$/i.test(name || "") ? chunkCsv(text) : chunkText(text);
+function addDocument(name, text, silent, pages) {
+  /* pages: optional [{page, text}] for PDFs, so chunks keep page numbers */
+  var pieces = pages ? chunkPages(pages)
+    : (/\.csv$/i.test(name || "") ? chunkCsv(text) : chunkText(text))
+        .map(function (p) { return { text: p, page: null }; });
   if (!pieces.length) { if (!silent) toast(t("emptyFile")(name)); return Promise.resolve(null); }
   var doc = { id: uid(), name: name || t("untitledDoc"), created: Date.now() };
   var newChunks = pieces.map(function (p, idx) {
-    return { id: uid(), docId: doc.id, docName: doc.name, idx: idx, text: p };
+    return { id: uid(), docId: doc.id, docName: doc.name, idx: idx,
+             text: p.text, page: p.page || null };
   });
   docs.push(doc);
   chunks = chunks.concat(newChunks);
@@ -1147,12 +1251,13 @@ function readPdf(file) {
       chain = chain.then(function () {
         return pdf.getPage(p).then(function (page) { return page.getTextContent(); })
           .then(function (tc) {
-            pages.push(tc.items.map(function (it) { return it.str; }).join(" "));
+            pages.push({ page: p,
+                         text: tc.items.map(function (it) { return it.str; }).join(" ") });
           });
       });
     };
     for (var p = 1; p <= pdf.numPages; p++) _loop(p);
-    return chain.then(function () { return pages.join("\n\n"); });
+    return chain.then(function () { return pages; });
   });
 }
 function handleFiles(fileList) {
@@ -1165,6 +1270,12 @@ function handleFiles(fileList) {
     toast(t("reading")(file.name));
     var read = ext === "pdf" ? readPdf(file) : file.text();
     read.then(function (text) {
+      if (ext === "pdf") { /* text is [{page, text}] from readPdf */
+        var joined = text.map(function (pg) { return pg.text; }).join("\n");
+        if (!joined.trim()) { toast(t("emptyFile")(file.name)); return; }
+        addDocument(file.name, null, false, text);
+        return;
+      }
       if (ext === "json") {
         try { text = JSON.stringify(JSON.parse(text), null, 2); } catch (e) { /* keep raw */ }
       }
@@ -1273,7 +1384,10 @@ function callLLM(messages, onStatus, attempt) {
 /* ---------------- Ask flow ---------------- */
 function buildPrompt(conv, question, sources) {
   var srcBlock = sources.length
-    ? sources.map(function (s) { return "[" + s.n + "] (" + s.docName + ")\n" + s.snippet; }).join("\n\n")
+    ? sources.map(function (s) {
+        return "[" + s.n + "] (" + s.docName +
+          (s.page ? ", p. " + s.page : "") + ")\n" + s.snippet;
+      }).join("\n\n")
     : "(no relevant passages were found in the documents)";
   var system =
     "You are DocChat, a helpful assistant that answers questions about the user's own documents.\n" +
@@ -1298,15 +1412,15 @@ function buildPrompt(conv, question, sources) {
   return [{ role: "system", content: system }].concat(history);
 }
 
-function typeOut(el, fullText, done) {
+function typeOut(el, fullText, done, sources) {
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (reduce || fullText.length < 40) { el.innerHTML = renderMarkdown(fullText); done(); return; }
+  if (reduce || fullText.length < 40) { el.innerHTML = renderMarkdown(fullText, sources); done(); return; }
   var totalMs = Math.min(3800, Math.max(900, fullText.length * 4));
   var step = Math.max(2, Math.ceil(fullText.length / (totalMs / 30)));
   var i = 0;
   (function tick() {
     i = Math.min(fullText.length, i + step);
-    el.innerHTML = renderMarkdown(fullText.slice(0, i));
+    el.innerHTML = renderMarkdown(fullText.slice(0, i), sources);
     var sc = $("#scroll");
     if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 260) scrollToBottom(false);
     if (i < fullText.length) setTimeout(tick, 30);
@@ -1340,11 +1454,13 @@ function answer(conv, question) {
       .map(function (c) { return { chunk: c, score: 0 }; });
   }
   var sources = results.map(function (r, idx) {
-    return { n: idx + 1, docName: r.chunk.docName, snippet: r.chunk.text, score: r.score };
+    return { n: idx + 1, docName: r.chunk.docName, snippet: r.chunk.text,
+             score: r.score, page: r.chunk.page || null };
   });
 
   callLLM(buildPrompt(conv, question, sources), function (s) { statusEl.textContent = s; })
     .then(function (content) {
+      checkCitations(content, sources); /* flags invalid / low-overlap cites */
       var body = holder.querySelector(".body");
       body.innerHTML = '<div class="md" dir="auto"></div>';
       var mdEl = body.querySelector(".md");
@@ -1356,7 +1472,7 @@ function answer(conv, question) {
         updateSendBtn();
         if (activeConvId === conv.id) { renderAll(); scrollToBottom(false); }
         else renderSidebar();
-      });
+      }, sources);
     })
     .catch(function (err) {
       var text = err && err.code === "rate" ? t("errRate")
